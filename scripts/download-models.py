@@ -1,0 +1,306 @@
+#!/usr/bin/env python3
+"""Install the exact Capy-Flash artifacts used by config/llama-swap.yaml."""
+
+import argparse
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import struct
+import subprocess
+import sys
+import tarfile
+from tempfile import TemporaryDirectory
+from typing import NamedTuple
+from urllib.request import urlopen
+
+
+MODELS_DIR = Path(__file__).resolve().parents[1] / "models"
+FLASH_ID = "Qwen3.8-Flash-Next"
+FLASH_DIR = "flash-next-64gb-vision"
+ALIGNMENT = 4096
+HEADER = struct.Struct("<8sQ16s")
+GB = 1_000_000_000
+
+
+class File(NamedTuple):
+    suffix: str
+    size: int
+    sha256: str
+
+
+class Download(NamedTuple):
+    directory: str
+    repository: str
+    revision: str
+    stem: str
+    files: tuple[File, ...]
+
+
+# Revisions and digests from the original Hugging Face downloads and SHA256SUMS.
+DOWNLOADS = {
+    FLASH_ID: Download(
+        "flash-next-64gb-text",
+        "Feyd89/Qwen3.8-Flash-Next-GSQ-RCO-capy-flash",
+        "3c8ec1b1726799be7c15ccff32a1eec5adcb4efd",
+        "qwen3_8_flash_next_gsqrco_mtpB",
+        (
+            File(".ninfer", 32_000_000_000, "6b59fe5d882aa83c36a7304411f8285c4d8c32227e6cb52c0df2ac67c93f2e54"),
+            File(".ninfer.part-0001", 32_000_000_000, "4809db2bf947382a517b9752f13ae770f5b7c61c2fac698a66e4cd077c763109"),
+            File(".ninfer.part-0002", 32_000_000_000, "3f9a3cf0b5f91f63c8f777cd7c55f17a3906cfaa6642fe5e0394d5582a12bf4a"),
+            File(".ninfer.part-0003", 12_905_129_712, "68a198d635906c4e9086bd060f840e7ab4d2a8a67fa6e6d7ac608770534e8c39"),
+            File(".draft_shortlist.txt", 709_448, "b4246571cdad2619dee44f715159d7eebdcaa7f3f34f02afd9f73005a7c427ec"),
+        ),
+    ),
+    "Qwen3.8-27B": Download(
+        "27b",
+        "Feyd89/Qwen3.8-27B-QUASAR-QAT-nvfp4-NInfer",
+        "b86a2c38cec26305cd09aa04326b523ccf5b4c6e",
+        "qwen3_8_27b_quasar_nvfp4",
+        (File(".ninfer", 17_397_699_076, "808a0fa3bb5b3256aadef0d5c8264c106122d1e8483bd2cf74db4e1183cbb570"),),
+    ),
+    "Qwen4-35B-A3B": Download(
+        "qwen4-35b",
+        "Feyd89/Qwen4-35B-A3B-NVFP4-capy-flash",
+        "69687cf5a3dc2d9e3b349a9353c510041c348b21",
+        "qwen4_35b_a3b_nvfp4_a16_vision",
+        (
+            File(".ninfer", 32_000_000_000, "80773059e4dc051336fe4d976dbc737bb2b217248ebcb5adad5d52b75ea98238"),
+            File(".ninfer.part-0001", 10_810_509_056, "54cd8c6c2fea2d6a4adf9ef3fb029951345efa6a702f9831b110dcfd629b6a16"),
+            File(".draft_shortlist.txt", 709_474, "1e48efcca25a836e46975842cac156ba1da6e5cb63d137c9d616049790385d26"),
+        ),
+    ),
+    "Inkling-2-Mini": Download(
+        "inkling2-mini",
+        "Feyd89/Inkling-2-Mini-NVFP4-capy-flash",
+        "2765022608a88f86251fd70e144a9627be017b21",
+        "capy-flash-inkling2-mini-nvfp4",
+        (File(".ninfer", 20_329_426_176, "db6bcdb57f503130fcf37cd3a18f11c8942ce876ae9a8b451db3a78bbb2404ab"),),
+    ),
+}
+
+# Capy-Flash v0.17.4 and the donor revision recorded in the existing vision build.
+CAPY_COMMIT = "085bfe3c05814e11c07aadac37d5bd6065bbdef2"
+CAPY_ARCHIVE_SHA256 = "218fb1e2c86083404786dabbb958431316200ec970fe512454b7b5e10cb4a2ea"
+VISION_URL = (
+    "https://huggingface.co/Feyd89/Qwen3.8-Flash-Next-NVFP4-Vision-capy-flash/resolve/"
+    "0302f87af5a4f19830f314387d72bcf0bb55eab3/qwen3_8_flash_next_nvfp4_idxgdnq8.ninfer"
+)
+
+# The builder generates a fresh artifact UUID. Verify the logical payload and
+# normalized metadata so an equivalent build can be checked offline.
+FLASH_METADATA_SHA256 = "f50fa3f99bc3183c686fb1e92eca5841469e2bd8cd3395955c80aadfa6caade6"
+FLASH_PAYLOAD_SHA256 = "687ac738177acf754c091678eea5c3039133e54cfb26e4cfe000288397959d9e"
+FLASH_BUILD_SPACE = 111 * GB
+
+
+def hash_stream(stream, digest):
+    while chunk := stream.read(8 * 1024 * 1024):
+        digest.update(chunk)
+
+
+def verify_file(path, spec):
+    if path.stat().st_size != spec.size:
+        raise ValueError(f"{path}: expected {spec.size:,} bytes")
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        hash_stream(stream, digest)
+    if digest.hexdigest() != spec.sha256:
+        raise ValueError(f"{path}: SHA-256 mismatch")
+
+
+def verify_flash(directory):
+    source = DOWNLOADS[FLASH_ID]
+    stem = f"{source.stem}_vision"
+    entry = directory / f"{stem}.ninfer"
+    with entry.open("rb") as stream:
+        magic, length, artifact_id = HEADER.unpack(stream.read(HEADER.size))
+        if magic != b"NINFER\0\3" or not 0 < length <= 64 * 1024 * 1024:
+            raise ValueError(f"{entry}: invalid NInfer v3 header")
+        metadata = json.loads(stream.read(length))
+
+    segments = metadata.pop("files")
+    names = [f"{entry.name}.part-{index:04d}" for index in range(1, 4)]
+    if [segment["path"] for segment in segments] != [None, *names]:
+        raise ValueError(f"{entry}: expected three matching shards")
+
+    # Older builds used /resolve/main in the donor URL. The pinned source
+    # revision and artifact ID are still covered by the metadata hash.
+    metadata["provenance"]["vision"].pop("source")
+    normalized = json.dumps(metadata, sort_keys=True, separators=(",", ":")).encode()
+    if hashlib.sha256(normalized).hexdigest() != FLASH_METADATA_SHA256:
+        raise ValueError(f"{entry}: Flash-Next vision metadata mismatch")
+
+    verify_file(directory / f"{stem}.draft_shortlist.txt", source.files[-1])
+    entry_offset = (HEADER.size + length + ALIGNMENT - 1) // ALIGNMENT * ALIGNMENT
+    digest = hashlib.sha256()
+    for index, (segment, path) in enumerate(zip(segments, [entry, *(directory / name for name in names)])):
+        offset = ALIGNMENT if index else entry_offset
+        if path.stat().st_size != offset + segment["payload_bytes"]:
+            raise ValueError(f"{path}: size does not match the NInfer directory")
+        with path.open("rb") as stream:
+            if index and HEADER.unpack(stream.read(HEADER.size)) != (b"NINPRT\0\3", index, artifact_id):
+                raise ValueError(f"{path}: shard header does not match {entry.name}")
+            stream.seek(offset)
+            hash_stream(stream, digest)
+    if digest.hexdigest() != FLASH_PAYLOAD_SHA256:
+        raise ValueError(f"{entry}: Flash-Next vision payload SHA-256 mismatch")
+
+
+def require_space(directory, needed):
+    free = shutil.disk_usage(directory).free
+    if free < needed:
+        raise ValueError(f"{directory}: need {needed / GB:.1f} GB free, have {free / GB:.1f} GB")
+
+
+def download(hf, source, directory, extra_space=0):
+    directory.mkdir(exist_ok=True)
+    cache = directory / ".cache" / "huggingface" / "download"
+    missing = []
+    remaining = 0
+    for spec in source.files:
+        path = directory / f"{source.stem}{spec.suffix}"
+        try:
+            verify_file(path, spec)
+        except FileNotFoundError:
+            pass
+        except ValueError as error:
+            print(f"{error}; retrying staged download", flush=True)
+            path.unlink()
+        else:
+            continue
+        missing.append(spec)
+        # Large Hugging Face files use their SHA-256 as the ETag. Match the
+        # ETag rather than the filename, which differs across hf versions.
+        partials = cache.glob(f"*.{spec.sha256}.incomplete")
+        allocated = max((partial.stat().st_blocks * 512 for partial in partials), default=0)
+        remaining += spec.size - min(spec.size, allocated)
+
+    require_space(directory, remaining + extra_space)
+    if missing:
+        filenames = [f"{source.stem}{spec.suffix}" for spec in missing]
+        subprocess.run(
+            [hf, "download", source.repository, *filenames, "--revision", source.revision,
+             "--local-dir", str(directory)],
+            check=True,
+        )
+        for spec in missing:
+            verify_file(directory / f"{source.stem}{spec.suffix}", spec)
+
+
+def fetch_builder(directory):
+    archive = directory / "capy-flash.tar.gz"
+    url = f"https://codeload.github.com/ValerioDolci/capy-flash/tar.gz/{CAPY_COMMIT}"
+    with urlopen(url, timeout=60) as response, archive.open("wb") as stream:
+        shutil.copyfileobj(response, stream)
+    digest = hashlib.sha256()
+    with archive.open("rb") as stream:
+        hash_stream(stream, digest)
+    if digest.hexdigest() != CAPY_ARCHIVE_SHA256:
+        raise ValueError(f"{url}: Capy-Flash source archive SHA-256 mismatch")
+
+    # Extract only the standalone builder and its Python package.
+    prefix = f"capy-flash-{CAPY_COMMIT}/"
+    script = "tools/capy_flash/add_vision.py"
+    with tarfile.open(archive, "r:gz") as bundle:
+        for member in bundle.getmembers():
+            name = member.name.removeprefix(prefix)
+            if name in (script, "tools/__init__.py") or (
+                name.startswith("tools/artifact/") and name.count("/") == 2 and name.endswith(".py")
+            ):
+                target = directory / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with bundle.extractfile(member) as source, target.open("wb") as stream:
+                    shutil.copyfileobj(source, stream)
+    return directory / script
+
+
+def install_flash(hf, source, staging, destination):
+    text = staging / source.directory
+    work = staging / "flash-next-build"
+    if work.exists():
+        shutil.rmtree(work)
+    download(hf, source, text, extra_space=FLASH_BUILD_SPACE)
+    with TemporaryDirectory(dir=staging) as tools:
+        builder = fetch_builder(Path(tools))
+        output = work / destination.name
+        try:
+            subprocess.run(
+                [sys.executable, str(builder), "--text", str(text / f"{source.stem}.ninfer"),
+                 "--vision", VISION_URL, "--out", str(output)],
+                check=True,
+            )
+            verify_flash(output)
+            output.rename(destination)
+        finally:
+            if work.exists():
+                shutil.rmtree(work)
+    shutil.rmtree(text)
+
+
+def prepare(model, verify_only, hf=None, staging=None):
+    source = DOWNLOADS[model]
+    flash = model == FLASH_ID
+    destination = MODELS_DIR / (FLASH_DIR if flash else source.directory)
+    print(f"{model}: {destination}", flush=True)
+    if destination.exists() or destination.is_symlink() or verify_only:
+        if flash:
+            verify_flash(destination)
+        else:
+            for spec in source.files:
+                verify_file(destination / f"{source.stem}{spec.suffix}", spec)
+        print(f"{model}: verified", flush=True)
+        return
+
+    if flash:
+        install_flash(hf, source, staging, destination)
+    else:
+        directory = staging / source.directory
+        download(hf, source, directory)
+        cache = directory / ".cache" / "huggingface"
+        if cache.exists():
+            shutil.rmtree(cache)
+            cache.parent.rmdir()
+        directory.rename(destination)
+    print(f"{model}: installed and verified", flush=True)
+
+
+def stop(signum, frame):
+    raise KeyboardInterrupt
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="download-models.sh", description=__doc__)
+    parser.add_argument("--verify", action="store_true", help="check installed artifacts offline")
+    parser.add_argument("model", nargs="?", choices=DOWNLOADS, help="prepare one model (default: all four)")
+    args = parser.parse_args()
+    models = [args.model] if args.model else DOWNLOADS
+    signal.signal(signal.SIGTERM, stop)
+    try:
+        if args.verify:
+            for model in models:
+                prepare(model, verify_only=True)
+        else:
+            hf = shutil.which("hf")
+            if not hf:
+                raise ValueError("Hugging Face CLI (hf) was not found on PATH")
+            staging = MODELS_DIR / ".download"
+            staging.mkdir(parents=True, exist_ok=True)
+            with (staging / "lock").open("a") as lock:
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    raise ValueError("another model download is running") from None
+                for model in models:
+                    prepare(model, verify_only=False, hf=hf, staging=staging)
+    except KeyboardInterrupt:
+        parser.exit(130, "\ndownload-models: interrupted\n")
+    except (OSError, ValueError, KeyError, TypeError, struct.error, subprocess.CalledProcessError) as error:
+        parser.exit(1, f"download-models: {error}\n")
+
+
+if __name__ == "__main__":
+    main()

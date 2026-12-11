@@ -1,0 +1,158 @@
+healthCheckTimeout: 500
+logToStdout: "proxy,upstream"
+
+# llama-swap forwards the client's Host header. --cors lets the loopback
+# backends accept requests proxied from the LAN listener.
+models:
+  Qwen3.8-27B:
+    capabilities:
+      in: [text, image]
+      out: [text]
+      context: 262144
+    env:
+      - "CUDA_VISIBLE_DEVICES=0,1"
+    proxy: "http://127.0.0.1:${PORT}"
+    cmd: >
+      ninfer-serve /models/27b/qwen3_8_27b_quasar_nvfp4.ninfer
+      --profile 27b
+      --tp 2
+      --devices 0,1
+      --kv-dtype int8
+      --max-context 262144
+      --kv-capacity auto
+      --vram-headroom-mib 128
+      --max-concurrency 2
+      --max-pending-requests 4
+      --pending-timeout-ms 120000
+      --spec mtp
+      --draft-tokens 3
+      --lm-head-draft
+      --prompt-lookup
+      --device-state-slots 0
+      --host-state-slots 8
+      --host-kv-mib 18432
+      --embedding-host
+      --prefill-chunk 2048
+      --decode-share 0.5
+      --vision
+      --max-vision-tokens 1024
+      --chat-template /opt/capy-flash/chat_templates/qwen3_8.jinja
+      --model-id ${MODEL_ID}
+      --unload-endpoints
+      --cors
+      --host 127.0.0.1
+      --port ${PORT}
+
+  Qwen4-35B-A3B:
+    capabilities:
+      in: [text, image]
+      out: [text]
+      context: 262144
+    env:
+      - "CUDA_VISIBLE_DEVICES=0,1"
+    proxy: "http://127.0.0.1:${PORT}"
+    cmd: >
+      ninfer-serve /models/qwen4-35b/qwen4_35b_a3b_nvfp4_a16_vision.ninfer
+      --profile 35b-a3b
+      --tp 2
+      --devices 0,1
+      --kv-dtype int8
+      --max-context 262144
+      --kv-capacity auto
+      --vram-headroom-mib 128
+      --prompt-lookup
+      --max-concurrency 2
+      --max-pending-requests 4
+      --pending-timeout-ms 120000
+      --spec mtp
+      --draft-tokens 2
+      --device-state-slots 0
+      --host-state-slots 8
+      --host-kv-mib 10240
+      --embedding-host
+      --prefill-chunk 2048
+      --decode-share 0.5
+      --vision
+      --vision-device 1
+      --max-vision-tokens 1024
+      --model-id ${MODEL_ID}
+      --mask-scripts cjk
+      --unload-endpoints
+      --cors
+      --host 127.0.0.1
+      --port ${PORT}
+
+  Qwen3.8-Flash-Next:
+    capabilities:
+      in: [text, image]
+      out: [text]
+      context: 262144
+    env:
+      - "CUDA_VISIBLE_DEVICES=0,1"
+    proxy: "http://127.0.0.1:${PORT}"
+    cmd: >
+      ninfer-serve /models/flash-next-64gb-vision/qwen3_8_flash_next_gsqrco_mtpB_vision.ninfer
+      --profile flash-next
+      --tp 2
+      --devices 0,1
+      --max-context 262144
+      --max-concurrency 2
+      --max-pending-requests 4
+      --pending-timeout-ms 120000
+      --kv-capacity 262144
+      --kv-ram-active
+      --prompt-lookup
+      --adaptive-draft 5
+      --device-state-slots 0
+      --host-state-slots 2
+      --host-kv-mib 0
+      --embedding-host
+      --vision
+      --vision-device 1
+      --max-vision-tokens 4096
+      --chat-template /opt/capy-flash/chat_templates/qwen3_8.jinja
+      --model-id ${MODEL_ID}
+      --unload-endpoints
+      --cors
+      --host 127.0.0.1
+      --port ${PORT}
+
+  Inkling-2-Mini:
+    capabilities:
+      in: [text]
+      out: [text]
+      context: 327680
+    env:
+      - "CUDA_VISIBLE_DEVICES=0,1"
+    proxy: "http://127.0.0.1:${PORT}"
+    cmd: >
+      ninfer-serve /models/inkling2-mini/capy-flash-inkling2-mini-nvfp4.ninfer
+      --tp 2
+      --devices 0,1
+      --max-context 327680
+      --kv-capacity auto
+      --vram-headroom-mib 128
+      --max-concurrency 1
+      --max-pending-requests 4
+      --pending-timeout-ms 120000
+      --spec dflash2
+      --draft-tokens 3
+      --embedding-host
+      --prefill-chunk 4096
+      --model-id ${MODEL_ID}
+      --unload-endpoints
+      --cors
+      --host 127.0.0.1
+      --port ${PORT}
+
+routing:
+  router:
+    settings:
+      groups:
+        both-gpus:
+          swap: true
+          members:
+            - Qwen3.8-27B
+            - Qwen4-35B-A3B
+            - Qwen3.8-Flash-Next
+            - Inkling-2-Mini
