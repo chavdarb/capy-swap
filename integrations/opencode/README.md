@@ -1,0 +1,89 @@
+# llama-swap for OpenCode
+
+The plugin discovers models from llama-swap and adds an optional API-key connection to OpenCode. It targets OpenCode v2.5.1 and runs directly from [`index.ts`](index.ts).
+
+## Install
+
+On the machine running the OpenCode server, install OpenCode v2.5.1 and Node.js with npm. From this checkout's root, run:
+
+```sh
+./integrations/opencode/install-opencode.sh http://127.0.0.1:8000/v1
+```
+
+Use your server's base URL ending in `/v1`, or omit the argument for an interactive prompt. Use HTTPS for a protected endpoint. The installer registers this directory in OpenCode's global `opencode.json` or `opencode.jsonc`. Keep the checkout at the registered path. Rerunning the installer updates the URL while preserving existing settings, JSONC comments, and preset overrides.
+
+For a protected endpoint, accept the sign-in prompt or use `/connect` → **llama-swap** → **API key** later. Skip sign-in for an unprotected endpoint.
+
+To configure manually, add this entry to `plugins` in your global config:
+
+```json
+{
+  "package": "/absolute/path/to/capy-swap/integrations/opencode",
+  "options": {
+    "baseURL": "http://127.0.0.1:8000/v1"
+  }
+}
+```
+
+## Verify
+
+Run `/models` or `opencode models` to check discovery without loading a model. If the catalog is missing, verify that `/v1/models` is reachable from the OpenCode server and that any required key is valid. Use `/reload` if an open TUI hasn't picked up the config change.
+
+To test inference with a deployed model:
+
+```sh
+opencode run --model 'llama-swap/Qwen3.8-27B#thinking-off' -- 'Reply with exactly READY.'
+```
+
+## Model presets
+
+The catalog refreshes once a minute and when the active credential changes. Context and vision support come from `/v1/models`. Tool support follows `capabilities.function_calling`; if that field is missing, tools are enabled for the bundled models.
+
+[`model-presets.json`](model-presets.json) defines the sampling, thinking variants, and output ceilings. The Qwen presets replay earlier reasoning in `reasoning_content`. Titles and transient generation use the non-thinking Qwen profile or Inkling's minimum effort (`none`); compaction uses `low`. Ordinary agent turns keep their selected variant. The output ceilings are 131,072 tokens for Qwen and 65,536 for Inkling, bounded by the deployed context.
+
+- The Qwen presets follow the [27B](https://huggingface.co/Qwen/Qwen3.8-27B#best-practices), [Flash-Next](https://huggingface.co/Qwen/Qwen3.8-Flash-Next#best-practices), and [Qwen4](https://huggingface.co/Qwen/Qwen4-35B-A3B#best-practices) model cards. Flash-Next defaults to `xhigh` and Qwen4 to `high`.
+- Inkling-2-Mini defaults to `high` (`0.9`) per its [chat template](https://huggingface.co/thinkingmachines/Inkling-2-Mini/blob/main/chat_template.jinja). Even at `none`, it still runs all three loop passes. The preset uses `top_k: 20` because [Capy-Flash v0.17.4](https://github.com/ValerioDolci/capy-flash/blob/v0.17.4/src/runtime/contract/sampling.cpp) caps top-k at 20 and resolves `0` to 20.
+
+Add `modelPresets` alongside `baseURL` in the plugin's `options`. Use the exact ID returned by `/v1/models`:
+
+```json
+{
+  "modelPresets": {
+    "Qwen3.8-Flash-Next": {
+      "body": { "reasoning_effort": "medium", "preserve_thinking": false },
+      "limit": { "output": 65536 },
+      "auxiliary": {
+        "compaction": { "body": { "reasoning_effort": "medium" } },
+        "generate": null
+      },
+      "variants": {
+        "thinking-off": { "sampling": { "temperature": 0.6 } }
+      }
+    }
+  }
+}
+```
+
+Overrides replace individual top-level fields within `sampling` or `body`. Sampling accepts `temperature`, `topP`, and `presencePenalty`; `body` accepts backend request fields. Variants inherit base model settings, so keep inherited and overridden thinking fields consistent. Set a variant to `null` to remove it, an auxiliary preset to `null` to use OpenCode's normal request behavior, or `limit.output` to `null` to restore OpenCode's default ceiling.
+
+## Run tests
+
+From `integrations/opencode/`, use Node.js 24 or later:
+
+```sh
+npm install --no-package-lock
+npm test
+```
+
+The tests load the plugin source and exercise its hooks with a mocked OpenCode context and catalog. They don't start OpenCode or require a running inference server.
+
+## Lint and format
+
+Use Biome with the checked-in `biome.json`:
+
+```sh
+npm run check
+npm run format
+```
+
+`check` verifies formatting and lint rules without changing files; `format` applies formatting. The Bash installer is outside Biome's scope.

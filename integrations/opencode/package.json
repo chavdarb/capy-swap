@@ -1,0 +1,22 @@
+{
+  "name": "llama-swap",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": "./index.ts",
+  "files": [
+    "index.ts",
+    "model-presets.json"
+  ],
+  "scripts": {
+    "lint": "biome lint .",
+    "format": "biome format --write .",
+    "check": "biome check .",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@opencode/plugin": "2.5.1"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.5.1"
+  }
+}

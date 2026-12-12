@@ -8,6 +8,7 @@ models:
     capabilities:
       in: [text, image]
       out: [text]
+      tools: true
       context: 262144
     env:
       - "CUDA_VISIBLE_DEVICES=0,1"
@@ -47,6 +48,7 @@ models:
     capabilities:
       in: [text, image]
       out: [text]
+      tools: true
       context: 262144
     env:
       - "CUDA_VISIBLE_DEVICES=0,1"
@@ -86,6 +88,7 @@ models:
     capabilities:
       in: [text, image]
       out: [text]
+      tools: true
       context: 262144
     env:
       - "CUDA_VISIBLE_DEVICES=0,1"
@@ -121,6 +124,7 @@ models:
     capabilities:
       in: [text]
       out: [text]
+      tools: true
       context: 327680
     env:
       - "CUDA_VISIBLE_DEVICES=0,1"

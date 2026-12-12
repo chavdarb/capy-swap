@@ -40,3 +40,13 @@ curl -fsS http://127.0.0.1:8000/v1/chat/completions \
   -d '{"model":"Qwen3.8-27B","messages":[{"role":"user","content":"Reply with exactly READY."}],"enable_thinking":false,"max_tokens":16}'
 ```
 
+
+### OpenCode v2
+
+The optional llama-swap plugin discovers deployed models in OpenCode v2.5.1. With OpenCode and Node.js with npm installed, run:
+
+```sh
+./integrations/opencode/install-opencode.sh
+```
+
+See the [OpenCode integration guide](integrations/opencode/README.md) for configuration, model presets, and tests.

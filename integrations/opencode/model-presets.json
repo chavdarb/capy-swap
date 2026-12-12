@@ -1,0 +1,110 @@
+{
+  "Qwen3.8-27B": {
+    "sampling": { "temperature": 1.0, "topP": 0.95, "presencePenalty": 0 },
+    "body": { "top_k": 20, "min_p": 0, "repetition_penalty": 1 },
+    "compatibility": { "reasoningField": "reasoning_content", "requireReasoning": true },
+    "limit": { "output": 131072 },
+    "auxiliary": {
+      "title": {
+        "sampling": { "temperature": 0.7, "topP": 0.8, "presencePenalty": 1.5 },
+        "body": { "enable_thinking": false, "reasoning_effort": null }
+      },
+      "generate": {
+        "sampling": { "temperature": 0.7, "topP": 0.8, "presencePenalty": 1.5 },
+        "body": { "enable_thinking": false, "reasoning_effort": null }
+      },
+      "compaction": { "body": { "enable_thinking": true, "reasoning_effort": "low" } }
+    },
+    "variants": {
+      "thinking-off": {
+        "sampling": { "temperature": 0.7, "topP": 0.8, "presencePenalty": 1.5 },
+        "body": { "reasoning_effort": "none" }
+      },
+      "low": { "body": { "reasoning_effort": "low" } },
+      "medium": { "body": { "reasoning_effort": "medium" } },
+      "xhigh": { "body": { "reasoning_effort": "xhigh" } }
+    }
+  },
+  "Qwen3.8-Flash-Next": {
+    "sampling": { "temperature": 1.0, "topP": 0.95, "presencePenalty": 0 },
+    "body": {
+      "top_k": 20,
+      "min_p": 0,
+      "repetition_penalty": 1,
+      "preserve_thinking": true,
+      "reasoning_effort": "xhigh"
+    },
+    "compatibility": { "reasoningField": "reasoning_content", "requireReasoning": true },
+    "limit": { "output": 131072 },
+    "auxiliary": {
+      "title": {
+        "sampling": { "temperature": 0.7, "topP": 0.8, "presencePenalty": 1.5 },
+        "body": { "enable_thinking": false, "reasoning_effort": null }
+      },
+      "generate": {
+        "sampling": { "temperature": 0.7, "topP": 0.8, "presencePenalty": 1.5 },
+        "body": { "enable_thinking": false, "reasoning_effort": null }
+      },
+      "compaction": { "body": { "enable_thinking": true, "reasoning_effort": "low" } }
+    },
+    "variants": {
+      "thinking-off": {
+        "sampling": { "temperature": 0.7, "topP": 0.8, "presencePenalty": 1.5 },
+        "body": { "reasoning_effort": null, "chat_template_kwargs": { "enable_thinking": false } }
+      },
+      "low": { "body": { "reasoning_effort": "low" } },
+      "medium": { "body": { "reasoning_effort": "medium" } },
+      "xhigh": { "body": { "reasoning_effort": "xhigh" } }
+    }
+  },
+  "Qwen4-35B-A3B": {
+    "sampling": { "temperature": 1.0, "topP": 0.95, "presencePenalty": 0 },
+    "body": {
+      "top_k": 20,
+      "min_p": 0,
+      "repetition_penalty": 1,
+      "preserve_thinking": true,
+      "reasoning_effort": "high"
+    },
+    "compatibility": { "reasoningField": "reasoning_content", "requireReasoning": true },
+    "limit": { "output": 131072 },
+    "auxiliary": {
+      "title": {
+        "sampling": { "temperature": 0.7, "topP": 0.8, "presencePenalty": 1.5 },
+        "body": { "enable_thinking": false, "reasoning_effort": null }
+      },
+      "generate": {
+        "sampling": { "temperature": 0.7, "topP": 0.8, "presencePenalty": 1.5 },
+        "body": { "enable_thinking": false, "reasoning_effort": null }
+      },
+      "compaction": { "body": { "enable_thinking": true, "reasoning_effort": "low" } }
+    },
+    "variants": {
+      "thinking-off": {
+        "sampling": { "temperature": 0.7, "topP": 0.8, "presencePenalty": 1.5 },
+        "body": { "reasoning_effort": "off" }
+      },
+      "low": { "body": { "reasoning_effort": "low" } },
+      "high": { "body": { "reasoning_effort": "high" } },
+      "xhigh": { "body": { "reasoning_effort": "xhigh" } }
+    }
+  },
+  "Inkling-2-Mini": {
+    "sampling": { "temperature": 1.0, "topP": 1.0, "presencePenalty": 0 },
+    "body": { "top_k": 20, "min_p": 0, "reasoning_effort": "high" },
+    "limit": { "output": 65536 },
+    "auxiliary": {
+      "title": { "body": { "reasoning_effort": "none" } },
+      "generate": { "body": { "reasoning_effort": "none" } },
+      "compaction": { "body": { "reasoning_effort": "low" } }
+    },
+    "variants": {
+      "none": { "body": { "reasoning_effort": "none" } },
+      "minimal": { "body": { "reasoning_effort": "minimal" } },
+      "low": { "body": { "reasoning_effort": "low" } },
+      "medium": { "body": { "reasoning_effort": "medium" } },
+      "high": { "body": { "reasoning_effort": "high" } },
+      "xhigh": { "body": { "reasoning_effort": "xhigh" } }
+    }
+  }
+}
