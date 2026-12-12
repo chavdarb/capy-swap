@@ -39,7 +39,7 @@ models:
       --max-vision-tokens 1024
       --chat-template /opt/capy-flash/chat_templates/qwen3_8.jinja
       --model-id ${MODEL_ID}
-      --unload-endpoints
+      --mask-scripts cjk
       --cors
       --host 127.0.0.1
       --port ${PORT}
@@ -79,7 +79,6 @@ models:
       --max-vision-tokens 1024
       --model-id ${MODEL_ID}
       --mask-scripts cjk
-      --unload-endpoints
       --cors
       --host 127.0.0.1
       --port ${PORT}
@@ -95,27 +94,31 @@ models:
     proxy: "http://127.0.0.1:${PORT}"
     cmd: >
       ninfer-serve /models/flash-next-64gb-vision/qwen3_8_flash_next_gsqrco_mtpB_vision.ninfer
-      --profile flash-next
       --tp 2
       --devices 0,1
+      --kv-dtype int8
+      --elastic
       --max-context 262144
-      --max-concurrency 2
-      --max-pending-requests 4
-      --pending-timeout-ms 120000
-      --kv-capacity 262144
       --kv-ram-active
+      --spec mtp
+      --draft-tokens 1
+      --adaptive-draft 3
       --prompt-lookup
-      --adaptive-draft 5
-      --device-state-slots 0
-      --host-state-slots 2
-      --host-kv-mib 0
       --embedding-host
+      --expert-exclusive-layers 17
+      --max-concurrency 2
+      --kv-capacity 524288
+      --max-pending-requests 4
+      --pending-timeout-ms 300000
+      --device-state-slots 0
+      --host-state-slots 8
+      --host-kv-mib 0
       --vision
       --vision-device 1
-      --max-vision-tokens 4096
+      --max-vision-tokens 1024
       --chat-template /opt/capy-flash/chat_templates/qwen3_8.jinja
       --model-id ${MODEL_ID}
-      --unload-endpoints
+      --mask-scripts cjk
       --cors
       --host 127.0.0.1
       --port ${PORT}
@@ -144,7 +147,6 @@ models:
       --embedding-host
       --prefill-chunk 4096
       --model-id ${MODEL_ID}
-      --unload-endpoints
       --cors
       --host 127.0.0.1
       --port ${PORT}
