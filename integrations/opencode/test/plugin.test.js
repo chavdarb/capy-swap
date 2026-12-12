@@ -1,34 +1,54 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { Model } from "@opencode/plugin"
 import plugin from "llama-swap"
 
 const providerID = "llama-swap"
 const modelID = "Qwen3.8-Flash-Next"
 const baseURL = "http://localhost:8000/v1"
 
-async function setup(t, modelPresets) {
+const catalogEntry = {
+  id: modelID,
+  context_length: 262144,
+  architecture: { input_modalities: ["text", "image"] },
+  capabilities: { function_calling: true },
+}
+
+async function sleep(ms) {
+  await new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+async function until(check, message) {
+  for (let attempt = 0; attempt < 200; attempt += 1) {
+    if (check()) return
+    await sleep(1)
+  }
+  assert.fail(message)
+}
+
+/** A mocked OpenCode context with the plugin's catalog-sync seams observable: fetches, reloads, and connection status. */
+async function harness(t, { modelPresets, respond, connection, events = [] } = {}) {
   const hooks = new Map()
   const models = new Map()
-  let transformProvider
+  const statusUpdates = []
+  const state = { fetches: 0, reloads: 0, transform: undefined }
   t.mock.method(globalThis, "fetch", async (url) => {
     assert.equal(url, `${baseURL}/models`)
-    return Response.json({
-      data: [
-        {
-          id: modelID,
-          context_length: 262144,
-          architecture: { input_modalities: ["text", "image"] },
-          capabilities: { function_calling: true },
-        },
-      ],
-    })
+    state.fetches += 1
+    return (respond ?? (() => Response.json({ data: [catalogEntry] })))(state.fetches)
   })
-
   const cleanup = await plugin.setup({
     options: { baseURL, modelPresets },
     integration: {
       transform() {},
-      connection: { active: () => undefined },
+      connection: {
+        active: () => connection,
+        resolve: async () => undefined,
+        status: ({ connection: target, status }) => {
+          statusUpdates.push(status)
+          target.status = status
+        },
+      },
     },
     session: {
       hook(name, callback) {
@@ -37,31 +57,53 @@ async function setup(t, modelPresets) {
     },
     provider: {
       transform(callback) {
-        transformProvider = callback
+        state.transform = callback
       },
       reload() {
-        transformProvider({
+        // Rebuild the published inventory from the current transform, as OpenCode does on reload.
+        state.reloads += 1
+        models.clear()
+        state.transform({
           add(inventory) {
             for (const model of inventory.models) models.set(model.id, model)
           },
         })
       },
     },
-    event: { async *subscribe() {} },
+    event: {
+      async *subscribe() {
+        for (const event of events) yield event
+      },
+    },
   })
   t.after(cleanup)
-  return { hooks, models }
+  return { hooks, models, statusUpdates, state, cleanup }
+}
+
+async function setupFails(options, message) {
+  await assert.rejects(
+    plugin.setup({
+      options,
+      integration: { transform() {}, connection: { active: () => undefined } },
+      session: { hook() {} },
+      provider: { transform() {}, reload() {} },
+      event: { async *subscribe() {} },
+    }),
+    message,
+  )
 }
 
 test("publishes catalog metadata and merges model and variant presets", async (t) => {
-  const { hooks, models } = await setup(t, {
-    [modelID]: {
-      body: { preserve_thinking: false },
-      limit: { output: 65536 },
-      sampling: { temperature: 0.9 },
-      variants: {
-        "thinking-off": { sampling: { temperature: 0.6 } },
-        medium: null,
+  const { hooks, models } = await harness(t, {
+    modelPresets: {
+      [modelID]: {
+        body: { preserve_thinking: false },
+        limit: { output: 65536 },
+        sampling: { temperature: 0.9 },
+        variants: {
+          "thinking-off": { sampling: { temperature: 0.6 } },
+          medium: null,
+        },
       },
     },
   })
@@ -94,7 +136,7 @@ test("publishes catalog metadata and merges model and variant presets", async (t
 })
 
 test("overrides auxiliary requests after the selected thinking-off variant", async (t) => {
-  const { hooks, models } = await setup(t)
+  const { hooks, models } = await harness(t)
   const model = models.get(modelID)
   const off = model.variants.find(({ id }) => id === "thinking-off")
   const body = {
@@ -145,4 +187,161 @@ test("overrides auxiliary requests after the selected thinking-off variant", asy
       enable_thinking: false,
     })
   }
+})
+
+test("rejects invalid configuration", async () => {
+  const invalid = [
+    [{}, /requires a baseURL/],
+    [{ baseURL: "http://localhost:8000" }, /must end in \/v1/],
+    [{ baseURL: "http://user:pass@localhost:8000/v1" }, /without credentials/],
+    [{ baseURL: "http://localhost:8000/v1?key=secret" }, /without credentials/],
+    [{ baseURL: "ftp://localhost:8000/v1" }, /must be an HTTP\(S\) URL/],
+    [{ baseURL, modelPresets: 7 }, /modelPresets must be an object/],
+    [{ baseURL, modelPresets: { x: { sampling: { topK: 5 } } } }, /not a supported sampling setting/],
+    [{ baseURL, modelPresets: { x: { sampling: { temperature: Number.NaN } } } }, /must be a finite number/],
+    [{ baseURL, modelPresets: { x: { auxiliary: { summary: {} } } } }, /not a supported request kind/],
+    [{ baseURL, modelPresets: { x: { auxiliary: { title: null, summary: null } } } }, /not a supported request kind/],
+    [{ baseURL, modelPresets: { x: { limit: { output: 0 } } } }, /positive integer or null/],
+    [{ baseURL, modelPresets: { x: { variants: { a: "nope" } } } }, /variants\.a must be an object/],
+  ]
+  for (const [options, message] of invalid) await setupFails(options, message)
+})
+
+test("null overrides restore OpenCode defaults", async (t) => {
+  const { hooks, models } = await harness(t, {
+    modelPresets: {
+      [modelID]: {
+        limit: { output: null },
+        auxiliary: { generate: null },
+        variants: { "thinking-off": null },
+      },
+    },
+  })
+
+  const model = models.get(modelID)
+  const fallback = Model.Info.default(providerID, Model.ID.make(modelID))
+  assert.equal(model.limit.output, Math.min(fallback.limit.output, model.limit.context))
+  assert.equal(
+    model.variants.some(({ id }) => id === "thinking-off"),
+    false,
+  )
+
+  function request(kind) {
+    return {
+      kind,
+      model: { providerID, id: modelID },
+      request: new Request(`${baseURL}/chat/completions`, {
+        method: "POST",
+        body: JSON.stringify({ stream: true }),
+      }),
+    }
+  }
+  const handle = hooks.get("http.request")
+
+  const generate = request("generate")
+  const original = generate.request
+  await handle(generate)
+  assert.equal(generate.request, original)
+
+  const title = request("title")
+  await handle(title)
+  assert.deepEqual(await title.request.json(), {
+    stream: true,
+    temperature: 0.7,
+    top_p: 0.8,
+    presence_penalty: 1.5,
+    enable_thinking: false,
+    reasoning_effort: null,
+  })
+})
+
+test("a rejected key clears the catalog and reports needs_auth once", async (t) => {
+  const connection = { status: undefined }
+  const { models, statusUpdates, state } = await harness(t, {
+    respond: (call) => (call === 1 ? Response.json({ data: [catalogEntry] }) : new Response(null, { status: 401 })),
+    connection,
+    events: [{ data: { integrationID: "other-integration" } }, { data: { integrationID: providerID } }],
+  })
+  assert.equal(models.size, 1)
+
+  await until(() => state.fetches >= 2, "a credential event for this integration must refresh the catalog")
+  await sleep(20)
+  assert.equal(state.fetches, 2, "events for other integrations must not refresh the catalog")
+  assert.deepEqual(statusUpdates, [{ status: "needs_auth", message: "llama-swap rejected the API key" }])
+  assert.equal(connection.status.status, "needs_auth")
+  assert.equal(models.size, 0)
+})
+
+test("a first discovery rejection reports needs_auth without clearing anything", async (t) => {
+  const connection = { status: undefined }
+  const { models, statusUpdates, state } = await harness(t, {
+    respond: () => new Response(null, { status: 403 }),
+    connection,
+  })
+  assert.equal(state.fetches, 1)
+  assert.equal(state.reloads, 0)
+  assert.equal(models.size, 0)
+  assert.deepEqual(statusUpdates, [{ status: "needs_auth", message: "llama-swap rejected the API key" }])
+})
+
+test("successful discovery clears a stale needs_auth status", async (t) => {
+  const connection = { status: { status: "needs_auth", message: "llama-swap rejected the API key" } }
+  const { models, statusUpdates } = await harness(t, { connection })
+  assert.equal(models.size, 1)
+  assert.deepEqual(statusUpdates, [undefined])
+  assert.equal(connection.status, undefined)
+})
+
+test("a failed refresh warns and keeps the last catalog", async (t) => {
+  const warn = t.mock.method(console, "warn", () => {})
+  const { models, state } = await harness(t, {
+    respond: (call) => (call === 1 ? Response.json({ data: [catalogEntry] }) : new Response(null, { status: 500 })),
+    events: [{ data: { integrationID: providerID } }],
+  })
+  await until(() => warn.mock.calls.length === 1, "a failed refresh must warn once")
+  assert.equal(state.fetches, 2)
+  assert.match(warn.mock.calls[0].arguments[1], /Model discovery returned HTTP 500/)
+  assert.equal(models.size, 1)
+})
+
+test("a malformed model list warns and keeps the last catalog", async (t) => {
+  const warn = t.mock.method(console, "warn", () => {})
+  const { models, state } = await harness(t, {
+    respond: (call) =>
+      call === 1 ? Response.json({ data: [catalogEntry] }) : Response.json({ error: "proxy not ready" }),
+    events: [{ data: { integrationID: providerID } }],
+  })
+  await until(() => warn.mock.calls.length === 1, "a malformed model list must warn once")
+  assert.equal(state.fetches, 2)
+  assert.match(warn.mock.calls[0].arguments[1], /did not return a model list/)
+  assert.equal(models.size, 1)
+})
+
+test("provider reload republishes the current inventory without rediscovering", async (t) => {
+  const { models, state } = await harness(t)
+  assert.equal(state.fetches, 1)
+  assert.equal(models.size, 1)
+
+  models.clear()
+  state.transform({
+    add(inventory) {
+      for (const model of inventory.models) models.set(model.id, model)
+    },
+  })
+  assert.equal(models.size, 1)
+  assert.equal(state.fetches, 1)
+})
+
+test("the catalog refreshes on the interval until cleanup", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] })
+  const { state, cleanup } = await harness(t)
+  assert.equal(state.fetches, 1)
+
+  t.mock.timers.tick(60_000)
+  await until(() => state.fetches === 2, "the interval must refresh the catalog")
+
+  cleanup()
+  t.mock.timers.tick(600_000)
+  await sleep(20)
+  assert.equal(state.fetches, 2, "cleanup must stop the interval refresh")
 })
