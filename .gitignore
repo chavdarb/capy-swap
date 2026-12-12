@@ -1,3 +1,4 @@
 /models/*
 !/models/.gitkeep
 /integrations/opencode/node_modules/
+refactoring_task.md
