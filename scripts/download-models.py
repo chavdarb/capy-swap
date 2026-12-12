@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install the exact Capy-Flash artifacts used by config/llama-swap.yaml."""
+"""Install the exact model artifacts used by config/llama-swap.yaml."""
 
 import argparse
 import fcntl
@@ -21,6 +21,7 @@ from urllib.request import urlopen
 MODELS_DIR = Path(__file__).resolve().parents[1] / "models"
 FLASH_ID = "Qwen3.8-Flash-Next"
 FLASH_DIR = "flash-next-64gb-vision"
+GEMMA_ID = "Gemma-4-31B"
 ALIGNMENT = 4096
 HEADER = struct.Struct("<8sQ16s")
 GB = 1_000_000_000
@@ -32,12 +33,22 @@ class File(NamedTuple):
     sha256: str
 
 
+GEMMA_DRAFTER = File(
+    "mtp-gemma-4-31B-it.gguf",
+    279_955_968,
+    "3a5e99fd8d0b23afb1fccd1ee0c9ebd1f571d00399c2dae2292d217feeec0f6b",
+)
+
+
 class Download(NamedTuple):
     directory: str
     repository: str
     revision: str
     stem: str
     files: tuple[File, ...]
+
+    def filename(self, spec):
+        return f"{self.stem}{spec.suffix}"
 
 
 # Revisions and digests from the original Hugging Face downloads and SHA256SUMS.
@@ -79,6 +90,17 @@ DOWNLOADS = {
         "2765022608a88f86251fd70e144a9627be017b21",
         "capy-flash-inkling2-mini-nvfp4",
         (File(".ninfer", 20_329_426_176, "db6bcdb57f503130fcf37cd3a18f11c8942ce876ae9a8b451db3a78bbb2404ab"),),
+    ),
+    GEMMA_ID: Download(
+        "gemma-4-31b",
+        "unsloth/gemma-4-31B-it-qat-GGUF",
+        "43cc1aeb31adf47ec06a854507ce552cd9862e6f",
+        "",
+        (
+            File("gemma-4-31B-it-qat-UD-Q4_K_XL.gguf", 17_287_670_048, "00b5a7c497f0c8934033088c10a7fa9a4c015e46ee6d89e9c6890650ba5d0e71"),
+            File("mmproj-F16.gguf", 1_198_957_024, "4775e1bf6ef6f8df94caed2d672c74432f0722565e5225a170c72949ebe4cf23"),
+            GEMMA_DRAFTER,
+        ),
     ),
 }
 
@@ -162,7 +184,7 @@ def download(hf, source, directory, extra_space=0):
     missing = []
     remaining = 0
     for spec in source.files:
-        path = directory / f"{source.stem}{spec.suffix}"
+        path = directory / source.filename(spec)
         try:
             verify_file(path, spec)
         except FileNotFoundError:
@@ -181,14 +203,14 @@ def download(hf, source, directory, extra_space=0):
 
     require_space(directory, remaining + extra_space)
     if missing:
-        filenames = [f"{source.stem}{spec.suffix}" for spec in missing]
+        filenames = [source.filename(spec) for spec in missing]
         subprocess.run(
             [hf, "download", source.repository, *filenames, "--revision", source.revision,
              "--local-dir", str(directory)],
             check=True,
         )
         for spec in missing:
-            verify_file(directory / f"{source.stem}{spec.suffix}", spec)
+            verify_file(directory / source.filename(spec), spec)
 
 
 def fetch_builder(directory):
@@ -241,6 +263,25 @@ def install_flash(hf, source, staging, destination):
     shutil.rmtree(text)
 
 
+def install_download(hf, source, staging, destination, upgrade_file=None):
+    directory = staging / source.directory
+    if upgrade_file is not None:
+        source = source._replace(files=(upgrade_file,))
+    download(hf, source, directory)
+    cache = directory / ".cache" / "huggingface"
+    if cache.exists():
+        shutil.rmtree(cache)
+        cache.parent.rmdir()
+    if upgrade_file is None:
+        directory.rename(destination)
+    else:
+        name = source.filename(upgrade_file)
+        # Publish only the missing file, without replacing an installed artifact.
+        path = directory / name
+        os.link(path, destination / name)
+        path.unlink()
+
+
 def prepare(model, verify_only, hf=None, staging=None):
     source = DOWNLOADS[model]
     flash = model == FLASH_ID
@@ -251,20 +292,21 @@ def prepare(model, verify_only, hf=None, staging=None):
             verify_flash(destination)
         else:
             for spec in source.files:
-                verify_file(destination / f"{source.stem}{spec.suffix}", spec)
+                path = destination / source.filename(spec)
+                try:
+                    verify_file(path, spec)
+                except FileNotFoundError:
+                    # Existing Gemma installs only need the newly added drafter.
+                    if verify_only or model != GEMMA_ID or spec != GEMMA_DRAFTER or path.is_symlink():
+                        raise
+                    install_download(hf, source, staging, destination, upgrade_file=spec)
         print(f"{model}: verified", flush=True)
         return
 
     if flash:
         install_flash(hf, source, staging, destination)
     else:
-        directory = staging / source.directory
-        download(hf, source, directory)
-        cache = directory / ".cache" / "huggingface"
-        if cache.exists():
-            shutil.rmtree(cache)
-            cache.parent.rmdir()
-        directory.rename(destination)
+        install_download(hf, source, staging, destination)
     print(f"{model}: installed and verified", flush=True)
 
 
@@ -275,7 +317,7 @@ def stop(signum, frame):
 def main():
     parser = argparse.ArgumentParser(prog="download-models.sh", description=__doc__)
     parser.add_argument("--verify", action="store_true", help="check installed artifacts offline")
-    parser.add_argument("model", nargs="?", choices=DOWNLOADS, help="prepare one model (default: all four)")
+    parser.add_argument("model", nargs="?", choices=DOWNLOADS, help="prepare one model (default: all)")
     args = parser.parse_args()
     models = [args.model] if args.model else DOWNLOADS
     signal.signal(signal.SIGTERM, stop)

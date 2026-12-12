@@ -151,6 +151,38 @@ models:
       --host 127.0.0.1
       --port ${PORT}
 
+  Gemma-4-31B:
+    capabilities:
+      in: [text, image]
+      out: [text]
+      tools: true
+      context: 147456
+    env:
+      - "CUDA_VISIBLE_DEVICES=0,1"
+      - "LD_LIBRARY_PATH=/opt/llama.cpp"
+    proxy: "http://127.0.0.1:${PORT}"
+    cmd: >
+      /opt/llama.cpp/llama-server
+      --model /models/gemma-4-31b/gemma-4-31B-it-qat-UD-Q4_K_XL.gguf
+      --mmproj /models/gemma-4-31b/mmproj-F16.gguf
+      --device CUDA0,CUDA1
+      --split-mode layer
+      --n-gpu-layers all
+      --ctx-size 147456
+      --parallel 2
+      --kv-unified
+      --cache-type-k q8_0
+      --cache-type-v q8_0
+      --flash-attn on
+      --model-draft /models/gemma-4-31b/mtp-gemma-4-31B-it.gguf
+      --spec-draft-device CUDA0
+      --spec-type draft-mtp
+      --spec-draft-n-max 3
+      --jinja
+      --alias ${MODEL_ID}
+      --host 127.0.0.1
+      --port ${PORT}
+
 routing:
   router:
     settings:
@@ -162,3 +194,4 @@ routing:
             - Qwen4-35B-A3B
             - Qwen3.8-Flash-Next
             - Inkling-2-Mini
+            - Gemma-4-31B

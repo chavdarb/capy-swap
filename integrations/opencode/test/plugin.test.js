@@ -189,6 +189,46 @@ test("overrides auxiliary requests after the selected thinking-off variant", asy
   }
 })
 
+test("publishes Gemma sampling and thinking controls for primary and auxiliary requests", async (t) => {
+  const id = "Gemma-4-31B"
+  const { hooks, models } = await harness(t, {
+    respond: () => Response.json({ data: [{ id, context_length: 147456 }] }),
+  })
+  const model = models.get(id)
+  assert.equal(model.capabilities.tools, true)
+  assert.deepEqual(model.compatibility, { reasoningField: "reasoning_content" })
+  assert.deepEqual(model.body, { top_k: 64, chat_template_kwargs: { enable_thinking: true } })
+  const off = model.variants.find(({ id: variant }) => variant === "thinking-off")
+  assert.deepEqual(off.body, { chat_template_kwargs: { enable_thinking: false } })
+  const context = { model: { providerID, id, variant: off.id }, options: {} }
+  hooks.get("context")(context)
+  assert.deepEqual(context.options, { temperature: 1, topP: 0.95 })
+
+  for (const [kind, enabled] of [
+    ["title", false],
+    ["generate", false],
+    ["compaction", true],
+  ]) {
+    const event = {
+      kind,
+      model: { providerID, id, variant: off.id },
+      request: new Request(`${baseURL}/chat/completions`, {
+        method: "POST",
+        body: JSON.stringify({ ...model.body, ...off.body, stream: true, messages: [{ role: "user", content: "Hi" }] }),
+      }),
+    }
+    await hooks.get("http.request")(event)
+    assert.deepEqual(await event.request.json(), {
+      top_k: 64,
+      chat_template_kwargs: { enable_thinking: enabled },
+      stream: true,
+      messages: [{ role: "user", content: "Hi" }],
+      temperature: 1,
+      top_p: 0.95,
+    })
+  }
+})
+
 test("rejects invalid configuration", async () => {
   const invalid = [
     [{}, /requires a baseURL/],
