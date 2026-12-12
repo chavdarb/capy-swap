@@ -1,4 +1,6 @@
 /models/*
 !/models/.gitkeep
+/bench/results/
+/bench/**/__pycache__/
 /integrations/opencode/node_modules/
 refactoring_task.md

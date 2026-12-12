@@ -1,0 +1,11 @@
+Capy-Flash benchmark clients
+===========================
+
+The ladder.py, replay.py, request_options.py, and sessions.json files in this
+directory are adapted from the Capy-Flash project:
+
+  Source: https://github.com/Neroued/ninfer/tree/085bfe3c/bench/capy_flash
+  Copyright the Neroued/ninfer contributors.
+  Licensed under the Apache License, Version 2.0.
+
+See the repository-root LICENSE for the Apache License, Version 2.0.

@@ -41,6 +41,12 @@ curl -fsS http://127.0.0.1:8000/v1/chat/completions \
 ```
 
 
+### Benchmarks
+
+Run the self-contained prefill/decode ladder or agent-history replay against any configured model
+through llama-swap. See [the benchmark guide](bench/README.md) for commands, options, and result
+interpretation.
+
 ### OpenCode v2
 
 The optional llama-swap plugin discovers deployed models in OpenCode v2.5.1. With OpenCode and Node.js with npm installed, run:
