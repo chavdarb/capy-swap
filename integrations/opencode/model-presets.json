@@ -3,7 +3,7 @@
     "sampling": { "temperature": 1.0, "topP": 0.95, "presencePenalty": 0 },
     "body": { "top_k": 20, "min_p": 0, "repetition_penalty": 1 },
     "compatibility": { "reasoningField": "reasoning_content", "requireReasoning": true },
-    "limit": { "output": 131072 },
+    "limit": { "output": 65536 },
     "auxiliary": {
       "title": {
         "sampling": { "temperature": 0.7, "topP": 0.8, "presencePenalty": 1.5 },
@@ -35,7 +35,7 @@
       "reasoning_effort": "xhigh"
     },
     "compatibility": { "reasoningField": "reasoning_content", "requireReasoning": true },
-    "limit": { "output": 131072 },
+    "limit": { "output": 65536 },
     "auxiliary": {
       "title": {
         "sampling": { "temperature": 0.7, "topP": 0.8, "presencePenalty": 1.5 },
@@ -67,7 +67,7 @@
       "reasoning_effort": "high"
     },
     "compatibility": { "reasoningField": "reasoning_content", "requireReasoning": true },
-    "limit": { "output": 131072 },
+    "limit": { "output": 65536 },
     "auxiliary": {
       "title": {
         "sampling": { "temperature": 0.7, "topP": 0.8, "presencePenalty": 1.5 },
