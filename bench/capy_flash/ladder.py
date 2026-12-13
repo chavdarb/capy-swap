@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Modified for capy-swap from the Capy-Flash benchmark client.
 """One-command prefill/decode ladder with a recorded environment (issue #30).
 
 Runs a fixed set of context sizes against a running capy-flash server, each size with a

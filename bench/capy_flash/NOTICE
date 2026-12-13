@@ -1,8 +1,9 @@
 Capy-Flash benchmark clients
 ===========================
 
-The ladder.py, replay.py, request_options.py, and sessions.json files in this
-directory are adapted from the Capy-Flash project:
+ladder.py and replay.py are adapted from Capy-Flash. sessions.json is copied
+unchanged from the same upstream revision. request_options.py provides shared
+request handling for the adapted clients.
 
   Source: https://github.com/Neroued/ninfer/tree/085bfe3c/bench/capy_flash
   Copyright the Neroued/ninfer contributors.

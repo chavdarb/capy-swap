@@ -78,8 +78,8 @@ the proxy.
 
 ## Included client source
 
-The ladder and agent replay clients, their shared request helper, and replay session data are adapted
-from the Capy-Flash project, Apache License 2.0:
+The ladder and agent replay clients are adapted from the Apache-2.0-licensed Capy-Flash project:
 [Neroued/ninfer](https://github.com/Neroued/ninfer), `bench/capy_flash/` (upstream checkout
-`085bfe3c`). See `bench/capy_flash/NOTICE` for attribution and the repository-root `LICENSE` for
-the license text.
+`085bfe3c`). The replay session data is copied unchanged from that revision.
+`request_options.py` provides shared request handling for the adapted clients.
+See `bench/capy_flash/NOTICE` for attribution and the repository-root `LICENSE` for the license text.

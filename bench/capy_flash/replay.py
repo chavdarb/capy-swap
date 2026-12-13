@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Modified for capy-swap from the Capy-Flash benchmark client.
 """Stream the bundled coding-agent history, preserving turn order per session.
 
 Usage: replay.py URL MODEL sessions.json out.jsonl [--max-tokens N]
