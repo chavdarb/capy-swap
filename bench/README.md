@@ -11,7 +11,7 @@ Copy [`.env.example`](../.env.example) to `.env` in the repository root and set:
 | Variable | Value |
 |---|---|
 | `SERVER_BASE_URL` | Server URL including the port, without `/v1`. Defaults to `http://127.0.0.1:8000`. Set it to the address reachable from the benchmark machine. |
-| `SERVER_API_KEY` | Optional bearer token, used for both model listing and inference. Leave it unset for an unauthenticated server. |
+| `SERVER_API_KEY` | Optional bearer token, used for both model listing and inference. Set it to the key required by the server. `scripts/run.sh` also uses this setting to enable [server-side authentication](../README.md#api-key-authentication). |
 
 Use one `NAME=value` assignment per line. Values can be quoted; use separate lines for comments.
 The benchmark clients read `.env` from the checkout regardless of the current directory. The file

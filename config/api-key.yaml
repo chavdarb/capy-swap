@@ -1,0 +1,2 @@
+apiKeys:
+  - "${env.SERVER_API_KEY}"

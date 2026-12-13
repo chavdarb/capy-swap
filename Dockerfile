@@ -31,6 +31,6 @@ RUN set -eu; \
     rm "$binary" "$runtime"; \
     LD_LIBRARY_PATH=/opt/llama.cpp /opt/llama.cpp/llama-server --version
 
-HEALTHCHECK --interval=30s CMD curl -fsS http://127.0.0.1:8080/v1/models > /dev/null || exit 1
+HEALTHCHECK --interval=30s CMD curl -fsS http://127.0.0.1:8080/health > /dev/null || exit 1
 ENTRYPOINT ["/usr/local/bin/llama-swap"]
 CMD ["--config", "/etc/llama-swap/config.yaml", "--listen", "0.0.0.0:8080"]
