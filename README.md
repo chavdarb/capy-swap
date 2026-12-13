@@ -1,6 +1,7 @@
-# Local inference server
+# capy-swap
 
-Build a Docker image on Ubuntu that runs llama-swap in front of Capy-Flash and llama.cpp.
+Build a Docker image on Ubuntu that runs llama-swap in front of Capy-Flash and llama.cpp,
+and serve it as one OpenAI-compatible endpoint for local AI coding.
 
 ## Why capy-swap?
 
@@ -24,34 +25,11 @@ Building the image requires Docker with BuildKit, `curl`, and internet access.
 Running it requires the NVIDIA Container Toolkit configured for Docker and
 an NVIDIA driver that supports the CUDA 13.5 runtime bundled with llama.cpp.
 
-## Build and run
+## Run the server
 
 1. Run `./scripts/build.sh`. It builds the Capy-Flash base first, then downloads and checksum-verifies llama-swap, llama.cpp, and its CUDA libraries for the final image. Edit `versions.env` to change the release pins and matching checksums. The current image is `capy-swap:0.17.4-280-b12977`.
-2. Run `./scripts/download-models.sh` to prepare all five models under `models/`. `config/llama-swap.yaml` registers `Qwen3.8-27B`, `Qwen4-35B-A3B`, `Qwen3.8-Flash-Next`, and `Inkling-2-Mini` with Capy-Flash, and `Gemma-4-31B` with llama.cpp. Each uses GPUs 0 and 1, so llama-swap runs one model at a time. Both the model directory and the config are mounted read-only.
-3. Copy [`.env.example`](.env.example) to `.env` and adjust it for your installation, then run `./scripts/run.sh` in the foreground. By default, Docker publishes on `127.0.0.1:8000`. Set `BIND_ADDRESS` and `PORT` for a different listener, and `SERVER_BASE_URL` (without `/v1`) to the address that benchmarks and OpenCode can reach. Exported variables override `.env`. The local `.env` is excluded from Git and Docker builds.
-
-### API-key authentication
-
-Set `SERVER_API_KEY` in `.env` to a secret token (generate one with `openssl rand -hex 32`), then start or restart `./scripts/run.sh`. llama-swap requires that key for model listing and inference. Send `Authorization: Bearer <key>` with API requests; a missing or incorrect key returns `401`. An unset or empty key leaves authentication off. `/health` remains available without a key.
-
-Benchmarks use `SERVER_API_KEY` automatically. In OpenCode, use `/connect` → **llama-swap** → **API key**. Use HTTPS when sending the key over the network. If you have an older image built with the `/v1/models` health check, rebuild it so Docker can check `/health` without credentials.
-
-### Model downloads
-
-The download script needs Bash, Python 3.10+, the [Hugging Face CLI](https://huggingface.co/docs/huggingface_hub/guides/cli) (`hf` on `PATH`), and internet access to Hugging Face and GitHub. It reports a missing dependency without installing it. You do not need a local Capy-Flash checkout, Docker, or a GPU for this step.
-
-```sh
-./scripts/download-models.sh                      # Prepare all five models
-./scripts/download-models.sh Gemma-4-31B          # Prepare one by its API ID
-./scripts/download-models.sh --verify Gemma-4-31B # Check one model offline; no hf required
-./scripts/download-models.sh --verify             # Check all installed files offline
-```
-
-The script pins the model revisions and verifies checksums. It builds the vision-enabled Flash-Next using Capy-Flash's pinned `add_vision.py`, which downloads only the donor's vision weights. The text-only artifact is staged under `models/.download/` and removed after the vision build is verified and installed. Downloads can be retried from staging; existing installed models are verified and reused, and invalid ones are reported without being replaced.
-
-The Flash-Next build needs disk space for both its text input and its vision output at once, so it runs first. Verification reads the model data and can take several minutes.
-
-`Gemma-4-31B` uses [Unsloth's Gemma 4 31B instruction-tuned QAT GGUF](https://huggingface.co/unsloth/gemma-4-31B-it-qat-GGUF), quantized as `UD-Q4_K_XL`, with an F16 vision projector and the recommended Q4_0 MTP drafter. The three files take about **18.8 GB** under `models/gemma-4-31b/`. Rerunning the download command for an existing Gemma installation verifies the model and projector and adds the drafter. The deployment uses up to three speculative draft tokens and configures a 147,456-token KV cache pool with `q8_0` keys and values for a single request.
+2. Run `./scripts/download-models.sh` to prepare all five models under `models/`. It needs the Hugging Face CLI and a few hundred GB of disk; see [Model downloads](#model-downloads).
+3. Copy [`.env.example`](.env.example) to `.env` and adjust it for your installation, then run `./scripts/run.sh` in the foreground. By default, Docker publishes on `127.0.0.1:8000`. Set `BIND_ADDRESS` and `PORT` for a different listener, and `SERVER_BASE_URL` (without `/v1`) to the address that clients on your network can reach. Exported variables override `.env`. The local `.env` is excluded from Git and Docker builds. To protect the endpoint with a bearer token, set `SERVER_API_KEY`; see [API-key authentication](#api-key-authentication).
 
 ### Smoke test
 
@@ -82,9 +60,32 @@ curl -fsS "${auth[@]}" "$server_url/v1/chat/completions" \
   -d '{"model":"Gemma-4-31B","messages":[{"role":"user","content":"Reply with exactly READY."}],"max_tokens":16}'
 ```
 
-### Benchmarks
+## Use in OpenCode
 
-### Model capacity and performance
+The optional llama-swap plugin is standalone: it needs only the server URL and, for a protected
+endpoint, the API key. Install it on the machine running OpenCode, not necessarily on the GPU box.
+
+1. Install OpenCode v2.5.1 on the client machine. The installer is a shell script that also
+   needs `jq`, standard on Ubuntu 24.04; the plugin itself needs no runtime.
+2. Clone this repository on that machine, for example `git clone https://github.com/chavdarb/capy-swap.git`.
+3. Run the installer with the address of your llama-swap server:
+
+   ```sh
+   ./integrations/opencode/install-opencode.sh http://192.168.1.10:8000/v1
+   ```
+
+   The URL is the only configuration the plugin needs at install time. If you omit it, the
+   installer prompts for it; `http://127.0.0.1:8000/v1` is the value for a server on the same machine.
+4. For a protected endpoint, pass the API key during installation, either by exporting
+   `SERVER_API_KEY` before the command or by accepting the interactive sign-in prompt.
+5. Verify model discovery without loading a model with `/models` or `opencode models`, then
+   pick a model such as `llama-swap/Qwen3.8-27B`.
+
+The plugin keeps working after the terminal closes, and rerunning the installer updates the URL
+while preserving your settings. See the [OpenCode integration guide](integrations/opencode/README.md)
+for manual configuration, model presets, and tests.
+
+## Model capacity and performance
 
 Reference speeds on two RTX 5060 Ti 16 GB cards. Rates are medians from three single-client passes per model.
 
@@ -100,17 +101,45 @@ Flash-Next has enough KV cache for two requests at the full 262,144-token limit.
 
 In a separate single-client Qwen3.8-27B benchmark, **Capy-Flash processed prompts nearly twice as fast as my previous vLLM setup**: 5,193 vs. 2,825 input tokens/s at 32K and 4,076 vs. 2,200 input tokens/s at 64K.
 
+## Implementation details
+
+### API-key authentication
+
+Set `SERVER_API_KEY` in `.env` to a secret token (generate one with `openssl rand -hex 32`), then start or restart `./scripts/run.sh`. llama-swap requires that key for model listing and inference. Send `Authorization: Bearer <key>` with API requests; a missing or incorrect key returns `401`. An unset or empty key leaves authentication off. `/health` remains available without a key.
+
+Benchmarks use `SERVER_API_KEY` automatically. In OpenCode, use `/connect` → **llama-swap** → **API key**. Use HTTPS when sending the key over the network. If you have an older image built with the `/v1/models` health check, rebuild it so Docker can check `/health` without credentials.
+
+### Model downloads
+
+The download script needs Bash, Python 3.10+, the [Hugging Face CLI](https://huggingface.co/docs/huggingface_hub/guides/cli) (`hf` on `PATH`), and internet access to Hugging Face and GitHub. It reports a missing dependency without installing it. You do not need a local Capy-Flash checkout, Docker, or a GPU for this step.
+
+```sh
+./scripts/download-models.sh                      # Prepare all five models
+./scripts/download-models.sh Gemma-4-31B          # Prepare one by its API ID
+./scripts/download-models.sh --verify Gemma-4-31B # Check one model offline; no hf required
+./scripts/download-models.sh --verify             # Check all installed files offline
+```
+
+The script pins the model revisions and verifies checksums. It builds the vision-enabled Flash-Next using Capy-Flash's pinned `add_vision.py`, which downloads only the donor's vision weights. The text-only artifact is staged under `models/.download/` and removed after the vision build is verified and installed. Downloads can be retried from staging; existing installed models are verified and reused, and invalid ones are reported without being replaced.
+
+The Flash-Next build needs disk space for both its text input and its vision output at once, so it runs first. Verification reads the model data and can take several minutes.
+
+`Gemma-4-31B` uses [Unsloth's Gemma 4 31B instruction-tuned QAT GGUF](https://huggingface.co/unsloth/gemma-4-31B-it-qat-GGUF), quantized as `UD-Q4_K_XL`, with an F16 vision projector and the recommended Q4_0 MTP drafter. The three files take about **18.8 GB** under `models/gemma-4-31b/`. Rerunning the download command for an existing Gemma installation verifies the model and projector and adds the drafter. The deployment uses up to three speculative draft tokens and configures a 147,456-token KV cache pool with `q8_0` keys and values for a single request.
+
+`config/llama-swap.yaml` registers `Qwen3.8-27B`, `Qwen4-35B-A3B`, `Qwen3.8-Flash-Next`, and `Inkling-2-Mini` with Capy-Flash, and `Gemma-4-31B` with llama.cpp. Each uses GPUs 0 and 1, so llama-swap runs one model at a time. Both the model directory and the config are mounted read-only.
+
+### Benchmarks
+
 Run the self-contained prefill/decode ladder or agent-history replay against any configured model
 through llama-swap. Copy [`.env.example`](.env.example) to `.env` to set the benchmark server URL
 and optional API key for your environment. See [the benchmark guide](bench/README.md) for commands,
 options, and result interpretation.
 
-### OpenCode v2
+### OpenCode plugin
 
-The optional llama-swap plugin discovers deployed models in OpenCode v2.5.1. With OpenCode and Node.js with npm installed, run:
+The installer registers the plugin directory in OpenCode's global config with the `baseURL` you pass. It is a shell script needing only OpenCode and `jq`, and it reads no repository configuration: the URL comes from the argument or an interactive prompt, and the API key from `SERVER_API_KEY`, an interactive sign-in, or `/connect` → **llama-swap** → **API key** later. Keep the checkout at the registered path; rerunning the installer updates the URL while preserving existing settings and preset overrides.
 
-```sh
-./integrations/opencode/install-opencode.sh
-```
-
-See the [OpenCode integration guide](integrations/opencode/README.md) for configuration, model presets, and tests.
+The plugin discovers models from `/v1/models`, applies per-model presets for sampling, thinking
+variants, and output ceilings, and refreshes the catalog once a minute. For manual configuration,
+preset overrides, and how to run the plugin's tests, see the
+[OpenCode integration guide](integrations/opencode/README.md).

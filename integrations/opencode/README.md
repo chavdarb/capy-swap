@@ -4,15 +4,15 @@ The plugin discovers models from llama-swap and adds an optional API-key connect
 
 ## Install
 
-On the machine running the OpenCode server, install OpenCode v2.5.1 and Node.js with npm. From this checkout's root, run:
+The plugin is standalone: it needs only the server URL and, for a protected endpoint, the API key. On the machine running the OpenCode server, install OpenCode v2.5.1, clone this repository, and run the installer with your server's address:
 
 ```sh
-./integrations/opencode/install-opencode.sh
+./integrations/opencode/install-opencode.sh http://192.168.1.10:8000/v1
 ```
 
-The installer reads `SERVER_BASE_URL` from the environment or the repository-root `.env` and appends `/v1`. Pass an explicit URL ending in `/v1` to override it. If no URL is configured, the installer prompts in a terminal. Use HTTPS for a protected endpoint. The installer registers this directory in OpenCode's global `opencode.json` or `opencode.jsonc`. Keep the checkout at the registered path. Rerunning the installer updates the URL while preserving existing settings, JSONC comments, and preset overrides.
+The URL must end in `/v1`; `http://127.0.0.1:8000/v1` is the value for a server on the same machine. If you omit it, the installer prompts in a terminal. It reads no repository configuration, so no `.env` is involved. Use HTTPS for a protected endpoint. The installer is a shell script needing only OpenCode and `jq` (standard on Ubuntu 24.04); the plugin itself needs no runtime because OpenCode runs [`index.ts`](index.ts) directly. It edits the JSON config `opencode.json`, preserving unrelated settings; a commented `opencode.jsonc` cannot be edited safely, so the installer prints the entry to add by hand. Keep the checkout at the registered path. Rerunning the installer updates the URL while preserving existing settings and preset overrides.
 
-For a protected endpoint, accept the sign-in prompt or use `/connect` → **llama-swap** → **API key** later. Skip sign-in for an unprotected endpoint.
+For a protected endpoint, pass the API key during installation by exporting `SERVER_API_KEY` first or piping the key with `--api-key-stdin`, or accept the interactive sign-in prompt. Because `--answer` exposes the key to the process list, prefer the interactive prompt over a shared machine. You can also sign in later with `/connect` → **llama-swap** → **API key**. Skip sign-in for an unprotected endpoint.
 
 To configure manually, add this entry to `plugins` in your global config:
 
@@ -70,7 +70,8 @@ Overrides replace individual top-level fields within `sampling` or `body`. Sampl
 
 ## Run tests
 
-From `integrations/opencode/`, use Node.js 24 or later:
+Plugin development and tests use Node.js 24 or later (the installer itself does not need Node.js).
+From `integrations/opencode/`, run:
 
 ```sh
 npm install --no-package-lock

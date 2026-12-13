@@ -3,47 +3,75 @@ set -euo pipefail
 
 if [[ ${1:-} == --help || ${1:-} == -h ]]; then
     cat <<'HELP'
-Usage: install-opencode.sh [BASE_URL]
+Usage: install-opencode.sh [BASE_URL] [--api-key-stdin]
 
 Register the local llama-swap plugin in OpenCode's global config.
-BASE_URL is the server's OpenAI-compatible URL ending in /v1.
-If omitted, use SERVER_BASE_URL from the environment or repository .env,
-appending /v1. If unset, prompt in a terminal.
+BASE_URL is the server's OpenAI-compatible URL ending in /v1. It is the
+only setting the plugin needs; this installer reads no repository config.
+If BASE_URL is omitted, the installer prompts for it in a terminal.
+
+The installer is a shell script that needs only OpenCode and jq. It edits
+the JSON config opencode.json; a commented opencode.jsonc needs a manual
+entry (the installer prints it).
+
+For a protected endpoint, supply the API key with --api-key-stdin or by
+exporting SERVER_API_KEY before running the installer; otherwise the
+installer asks interactively whether to sign in.
 HELP
     exit 0
 fi
 
-if (( $# > 1 )) || [[ ${1:-} == -* ]]; then
-    echo "Usage: $0 [BASE_URL]" >&2
-    exit 1
+base_url=""
+api_key_from_stdin=false
+while (( $# )); do
+    case "$1" in
+        --api-key-stdin) api_key_from_stdin=true ;;
+        -*)
+            echo "Usage: $0 [BASE_URL] [--api-key-stdin]" >&2
+            exit 1
+            ;;
+        *)
+            if [[ -n "$base_url" ]]; then
+                echo "Usage: $0 [BASE_URL] [--api-key-stdin]" >&2
+                exit 1
+            fi
+            base_url="$1"
+            ;;
+    esac
+    shift
+done
+
+api_key="${SERVER_API_KEY-}"
+if $api_key_from_stdin; then
+    if [[ -n "$api_key" ]]; then
+        echo "Provide the API key with --api-key-stdin or SERVER_API_KEY, not both." >&2
+        exit 1
+    fi
+    IFS= read -r api_key
+    api_key=${api_key%$'\r'}
 fi
 
-for command in opencode node npm; do
+for command in opencode jq; do
     if ! command -v "$command" >/dev/null; then
         echo "Install $command before running this script." >&2
         exit 1
     fi
 done
 
-base_url="${1:-}"
 plugin_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 if [[ -z "$base_url" ]]; then
-    root_dir="$(cd -- "$plugin_dir/../.." && pwd)"
-    source "$root_dir/scripts/dotenv.sh"
-    server_url=${SERVER_BASE_URL-$(dotenv_value "$root_dir/.env" SERVER_BASE_URL)}
-    while [[ $server_url == */ ]]; do
-        server_url=${server_url%/}
-    done
-    if [[ -n "$server_url" ]]; then
-        base_url="$server_url/v1"
-    fi
-fi
-if [[ -z "$base_url" ]]; then
     if [[ ! -t 0 ]]; then
-        echo "Set SERVER_BASE_URL or pass the llama-swap /v1 URL as an argument." >&2
+        echo "Pass the llama-swap /v1 URL as an argument, for example http://127.0.0.1:8000/v1." >&2
         exit 1
     fi
     read -r -p "llama-swap base URL (e.g. http://127.0.0.1:8000/v1): " base_url
+fi
+
+base_url=${base_url%/}
+if [[ $base_url != http*://* || $base_url == *@* || $base_url == *\?* || $base_url == *\#* ||
+      $base_url != */v1 ]]; then
+    echo "Provide an HTTP(S) URL ending in /v1, without credentials, a query, or a fragment." >&2
+    exit 1
 fi
 
 config_dir="$(opencode debug paths config)"
@@ -52,123 +80,130 @@ if [[ "$config_dir" != /* || "$config_dir" == *$'\n'* ]]; then
     exit 1
 fi
 
-temp_dir="$(mktemp -d)"
-trap 'rm -rf -- "$temp_dir"' EXIT
-npm install --prefix "$temp_dir" --global=false --no-audit --no-fund --no-package-lock --ignore-scripts \
-    --loglevel=error jsonc-parser@3.3.1 >/dev/null
-
-node - "$config_dir" "$plugin_dir" "$base_url" "$temp_dir/node_modules/jsonc-parser" <<'NODE'
-const fs = require("node:fs");
-const { homedir } = require("node:os");
-const path = require("node:path");
-const { fileURLToPath } = require("node:url");
-const [configDir, pluginDir, rawURL, parserPath] = process.argv.slice(2);
-const { applyEdits, modify, parse, printParseErrorCode } = require(parserPath);
-const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
-
-function isLocalPlugin(entry, filename) {
-    let specifier = typeof entry === "string" ? entry : entry?.package;
-    if (typeof specifier !== "string") return false;
-    if (specifier.startsWith("file:")) specifier = fileURLToPath(specifier);
-    if (specifier.startsWith("~/")) specifier = path.join(homedir(), specifier.slice(2));
-    if (!path.isAbsolute(specifier) && !specifier.startsWith(".")) return false;
-    const resolved = path.resolve(path.dirname(filename), specifier);
-    if (resolved === pluginDir) return true;
-    return fs.existsSync(resolved) && fs.realpathSync(resolved) === pluginDir;
+json_file="$config_dir/opencode.json"
+jsonc_file="$config_dir/opencode.jsonc"
+manual_instructions() {
+    cat >&2 <<MANUAL
+Installation failed: ${jsonc_file} is a commented config and jq cannot edit it.
+Add this entry to the plugins array in ${jsonc_file}:
+{
+  "package": "${plugin_dir}",
+  "options": {
+    "baseURL": "${base_url}"
+  }
 }
-
-function readConfig(filename) {
-    // Resolve symlinks so an update preserves the config link.
-    const target = fs.realpathSync(filename);
-    const stat = fs.statSync(target);
-    if (!stat.isFile()) throw new Error(`${filename} is not a regular file.`);
-    const text = fs.readFileSync(target, "utf8");
-    const errors = [];
-    const jsonc = filename.endsWith(".jsonc");
-    const config = parse(text, errors, { allowTrailingComma: jsonc, disallowComments: !jsonc });
-    if (errors.length) {
-        const { error, offset } = errors[0];
-        throw new Error(`${filename} at offset ${offset}: ${printParseErrorCode(error)}.`);
-    }
-    if (!isObject(config) || (config.plugins !== undefined && !Array.isArray(config.plugins))) {
-        throw new Error(`${filename} must contain a config object with an optional plugins array.`);
-    }
-    return { filename, target, text, config, mode: stat.mode & 0o777 };
+MANUAL
+    exit 1
 }
+if [[ -e $jsonc_file ]]; then
+    manual_instructions
+fi
 
-try {
-    const url = new URL(rawURL);
-    const baseURL = url.href.replace(/\/+$/, "");
-    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password ||
-        url.search || url.hash || !baseURL.endsWith("/v1")) {
-        throw new Error("Provide an HTTP(S) URL ending in /v1, without credentials, a query, or a fragment.");
-    }
+target=$json_file
+config_text=""
+if [[ -e $json_file ]]; then
+    # Resolve symlinks so an update preserves the config link.
+    target=$(realpath -- "$json_file")
+    if [[ ! -f $target ]]; then
+        echo "Installation failed: ${json_file} is not a regular file." >&2
+        exit 1
+    fi
+    config_text=$(cat -- "$target")
+    if ! printf '%s\n' "$config_text" | jq -e '(type == "object") and (.plugins == null or (.plugins | type) == "array")' \
+        >/dev/null 2>&1; then
+        echo "Installation failed: ${json_file} is invalid JSON or has no plugins array of objects." >&2
+        exit 1
+    fi
+fi
 
-    const jsonFile = path.join(configDir, "opencode.json");
-    const jsoncFile = path.join(configDir, "opencode.jsonc");
-    const files = [jsonFile, jsoncFile].filter((filename) => fs.lstatSync(filename, { throwIfNoEntry: false }))
-        .map(readConfig);
-    const matches = files.flatMap((file) => (file.config.plugins ?? []).flatMap((entry, index) =>
-        isLocalPlugin(entry, file.filename) ? [{ file, entry, index }] : []));
-    if (matches.length > 1) {
-        throw new Error("Multiple llama-swap entries found in the global config. Keep one entry and rerun.");
-    }
+# Match an existing llama-swap entry: the entry string or its package field is a
+# path (absolute, ./relative, ~/…, or file:) that resolves to this plugin directory.
+matches=()
+match_json="["
+if [[ -n $config_text ]]; then
+    while IFS= read -r specifier; do
+        entry_match=false
+        if [[ -n $specifier ]]; then
+            candidate=$specifier
+            if [[ $candidate == file:* ]]; then
+                candidate=${candidate#file:}
+                [[ $candidate == //* ]] && candidate=${candidate#//}
+                candidate=${candidate//%2F//}
+            elif [[ $candidate == "~/"* ]]; then
+                candidate="$HOME/${candidate#\~/}"
+            elif [[ $candidate == .* ]]; then
+                candidate="$config_dir/$candidate"
+            elif [[ $candidate != /* ]]; then
+                candidate=""
+            fi
+            if [[ -n $candidate ]]; then
+                resolved=$(realpath -m -- "$candidate" 2>/dev/null) || resolved=""
+                [[ $resolved == "$plugin_dir" ]] && entry_match=true
+            fi
+        fi
+        match_json+="${entry_match},"
+        $entry_match && matches+=("$specifier")
+    done < <(printf '%s\n' "$config_text" | jq -r '.plugins[]? | if type == "string" then . elif type == "object" then .package // empty else empty end')
+fi
+match_json="${match_json%,}]"
+if (( ${#matches[@]} > 1 )); then
+    echo "Installation failed: multiple llama-swap entries found in the global config. Keep one entry and rerun." >&2
+    exit 1
+fi
 
-    const match = matches[0];
-    const file = match?.file ?? files.at(-1) ?? {
-        filename: jsonFile,
-        target: jsonFile,
-        text: '{\n  "$schema": "https://opencode.ai/config.json"\n}\n',
-        config: {},
-        mode: 0o600,
-    };
-    const plugin = { package: pluginDir, options: { baseURL } };
-    const formattingOptions = { insertSpaces: true, tabSize: 2, eol: file.text.includes("\r\n") ? "\r\n" : "\n" };
-    let updated = file.text;
-    const edit = (key, value) => {
-        updated = applyEdits(updated, modify(updated, key, value, { formattingOptions }));
-    };
+if [[ -n $config_text ]]; then
+    if (( ${#matches[@]} == 1 )); then
+        index=$(jq -r 'to_entries[] | select(.value) | .key' <<< "$match_json")
+        updated=$(printf '%s\n' "$config_text" | jq --argjson i "$index" --arg plugin_dir "$plugin_dir" \
+            --arg base_url "$base_url" '
+            if (.plugins[$i] | type) == "object" then
+                if .plugins[$i].options != null and (.plugins[$i].options | type) != "object" then
+                    error("llama-swap options in the existing entry must be an object")
+                else
+                    .plugins[$i] |= (.package = $plugin_dir | (.options = ((.options // {}) | .baseURL = $base_url)))
+                end
+            else
+                .plugins[$i] = { package: $plugin_dir, options: { baseURL: $base_url } }
+            end')
+    else
+        updated=$(printf '%s\n' "$config_text" | jq --arg plugin_dir "$plugin_dir" --arg base_url "$base_url" '
+            .plugins = ((.plugins // []) + [{ package: $plugin_dir, options: { baseURL: $base_url } }])')
+    fi
+else
+    updated=$(jq -n --arg plugin_dir "$plugin_dir" --arg base_url "$base_url" '{
+        "$schema": "https://opencode.ai/config.json",
+        plugins: [{ package: $plugin_dir, options: { baseURL: $base_url } }]
+    }')
+fi
 
-    if (isObject(match?.entry)) {
-        const { entry, index } = match;
-        if (entry.options !== undefined && !isObject(entry.options)) {
-            throw new Error(`llama-swap options in ${file.filename} must be an object.`);
-        }
-        if (entry.package !== pluginDir) edit(["plugins", index, "package"], pluginDir);
-        if (entry.options?.baseURL !== baseURL) edit(["plugins", index, "options", "baseURL"], baseURL);
-    } else if (file.config.plugins) {
-        edit(["plugins", match?.index ?? file.config.plugins.length], plugin);
-    } else {
-        edit(["plugins"], [plugin]);
-    }
+if [[ $updated != "$config_text" ]]; then
+    target_dir=$(dirname -- "$target")
+    mkdir -p -- "$target_dir"
+    staging_dir=$(mktemp -d -- "$target_dir/.llama-swap-XXXXXX")
+    staged="$staging_dir/config"
+    printf '%s\n' "$updated" > "$staged"
+    if [[ -e $target ]]; then
+        chmod --reference="$target" "$staged"
+        if ! cmp -s -- "$target" <(printf '%s\n' "$config_text"); then
+            rm -rf -- "$staging_dir"
+            echo "Installation failed: ${json_file} changed during installation. Rerun the installer." >&2
+            exit 1
+        fi
+    else
+        chmod 600 "$staged"
+    fi
+    mv -- "$staged" "$target"
+    rm -rf -- "$staging_dir"
+fi
 
-    if (updated !== file.text) {
-        const targetDir = path.dirname(file.target);
-        fs.mkdirSync(targetDir, { recursive: true, mode: 0o700 });
-        const stagingDir = fs.mkdtempSync(path.join(targetDir, ".llama-swap-"));
-        const staged = path.join(stagingDir, "config");
-        try {
-            fs.writeFileSync(staged, updated, { mode: file.mode });
-            fs.chmodSync(staged, file.mode);
-            const current = fs.existsSync(file.target) ? fs.readFileSync(file.target, "utf8") : undefined;
-            if (current !== (files.includes(file) ? file.text : undefined)) {
-                throw new Error(`${file.filename} changed during installation. Rerun the installer.`);
-            }
-            fs.renameSync(staged, file.target);
-        } finally {
-            fs.rmSync(staged, { force: true });
-            fs.rmdirSync(stagingDir);
-        }
-    }
-    console.log(`llama-swap configured in ${file.filename}`);
-} catch (error) {
-    console.error(`Installation failed: ${error instanceof TypeError && error.code === "ERR_INVALID_URL" ?
-        "Provide a valid llama-swap /v1 URL." : error.message}`);
-    process.exitCode = 1;
-}
-NODE
+echo "llama-swap configured in ${json_file}"
 
-if [[ -t 0 && -t 1 ]]; then
+if [[ -n "$api_key" ]]; then
+    if ! opencode auth login llama-swap --method key --answer "key=${api_key}"; then
+        echo "Plugin configured. To retry sign-in, use /connect → llama-swap → API key." >&2
+        exit 1
+    fi
+elif [[ -t 0 && -t 1 ]]; then
     read -r -p "Sign in now for a protected endpoint? [y/N] " answer || answer=
     if [[ "$answer" == [yY] || "$answer" == [yY][eE][sS] ]]; then
         if ! opencode auth login llama-swap --method key; then
