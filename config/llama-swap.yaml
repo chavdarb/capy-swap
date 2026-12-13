@@ -169,7 +169,7 @@ models:
       --split-mode layer
       --n-gpu-layers all
       --ctx-size 147456
-      --parallel 2
+      --parallel 1
       --kv-unified
       --cache-type-k q8_0
       --cache-type-v q8_0

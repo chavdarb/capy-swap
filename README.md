@@ -2,6 +2,12 @@
 
 Build a Docker image on Ubuntu that runs llama-swap in front of Capy-Flash and llama.cpp.
 
+## Why capy-swap?
+
+capy-swap is for developers building a local AI coding server with two RTX 5060 Ti 16 GB cards. Developers need fast prompt processing, large context windows, and reliable performance. capy-swap packages model settings tuned for those GPUs, automated server setup, and an OpenCode plugin that discovers the available models and supplies presets.
+
+I built it so one long-context Qwen session could implement a task in the background while I planned the next one in another. My previous vLLM setup was hard to tune around out-of-memory errors and slow to start. Capy-Flash started quickly enough to make switching models practical, and llama-swap gives OpenCode one endpoint for all five models.
+
 ## System requirements
 
 | Component | Requirement |
@@ -45,7 +51,7 @@ The script pins the model revisions and verifies checksums. It builds the vision
 
 The Flash-Next build needs disk space for both its text input and its vision output at once, so it runs first. Verification reads the model data and can take several minutes.
 
-`Gemma-4-31B` uses [Unsloth's Gemma 4 31B instruction-tuned QAT GGUF](https://huggingface.co/unsloth/gemma-4-31B-it-qat-GGUF), quantized as `UD-Q4_K_XL`, with an F16 vision projector and the recommended Q4_0 MTP drafter. The three files take about **18.8 GB** under `models/gemma-4-31b/`. Rerunning the download command for an existing Gemma installation verifies the model and projector and adds the drafter. The deployment uses up to three speculative draft tokens and configures a 147,456-token KV cache pool with `q8_0` keys and values shared by two concurrent requests.
+`Gemma-4-31B` uses [Unsloth's Gemma 4 31B instruction-tuned QAT GGUF](https://huggingface.co/unsloth/gemma-4-31B-it-qat-GGUF), quantized as `UD-Q4_K_XL`, with an F16 vision projector and the recommended Q4_0 MTP drafter. The three files take about **18.8 GB** under `models/gemma-4-31b/`. Rerunning the download command for an existing Gemma installation verifies the model and projector and adds the drafter. The deployment uses up to three speculative draft tokens and configures a 147,456-token KV cache pool with `q8_0` keys and values for a single request.
 
 ### Smoke test
 
@@ -77,6 +83,22 @@ curl -fsS "${auth[@]}" "$server_url/v1/chat/completions" \
 ```
 
 ### Benchmarks
+
+### Model capacity and performance
+
+Reference speeds on two RTX 5060 Ti 16 GB cards. Rates are medians from three single-client passes per model.
+
+| Model | Context per request (tokens) | Shared KV cache (tokens) | Max concurrent requests | Prompt processing (tok/s) | Token generation (tok/s) |
+|---|---:|---:|---:|---:|---:|
+| Qwen3.8-27B | 262,144 | 432,640 | 2 | 5,641.2 | 85.0 |
+| Qwen4-35B-A3B | 262,144 | 495,488 | 2 | 3,956.7 | 183.8 |
+| Qwen3.8-Flash-Next | 262,144 | 524,288 | 2 | 2,235.2 | 104.2 |
+| Inkling-2-Mini | 327,680 | 327,680 | 1 | 3,471.0 | 80.3 |
+| Gemma-4-31B | 147,456 | 147,456 | 1 | 1,338.8 | 49.2 |
+
+Flash-Next has enough KV cache for two requests at the full 262,144-token limit. Gemma's configured limit exceeds its reported 131,072-token training context.
+
+In a separate single-client Qwen3.8-27B benchmark, **Capy-Flash processed prompts nearly twice as fast as my previous vLLM setup**: 5,193 vs. 2,825 input tokens/s at 32K and 4,076 vs. 2,200 input tokens/s at 64K.
 
 Run the self-contained prefill/decode ladder or agent-history replay against any configured model
 through llama-swap. Copy [`.env.example`](.env.example) to `.env` to set the benchmark server URL

@@ -42,8 +42,7 @@ from request_options import (
 
 SCHEMA = "capy-flash-ladder/1"
 DEFAULT_SIZES = "8000,16000,32000,64000,128000"
-# A fixed word list: the prompt filler is deterministic given (size, pass), so the cold leg of one
-# pass never hits the prefix cache left by another, and anyone's run uses the same text.
+# A fixed word list: the prompt filler is deterministic for a given size and seed.
 WORDS = (
     "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar "
     "papa quebec romeo sierra tango uniform victor whiskey xray yankee zulu north south east west "
@@ -63,13 +62,15 @@ def filler(approx_tokens, seed):
     return " ".join(out)
 
 
-def ask(url, model, prompt, max_tokens, timeout, sampling):
+def ask(url, model, prompt, max_tokens, timeout, sampling, *, cache_prompt=None):
+    cache_options = {} if cache_prompt is None else {"cache_prompt": cache_prompt}
     body = json.dumps(
         {
             "model": model,
             "messages": [{"role": "user", "content": prompt}],
             "max_tokens": max_tokens,
             **sampling,
+            **cache_options,
         }
     ).encode()
     req = urllib.request.Request(
@@ -84,19 +85,20 @@ def ask(url, model, prompt, max_tokens, timeout, sampling):
 
 
 def run_size(url, model, size, passes, max_tokens, timeout, seed_base, sampling):
-    """Cold prefill (max_tokens=1, a different prompt each pass so the cold leg is cold) and decode
-    (the warm prompt again), median of `passes` over the server's timings."""
+    """Uncached prefill (max_tokens=1) and decode (the same prompt with default caching),
+    median of `passes` over the server's timings."""
     prefill_tps, decode_tps, accept, prompt_tokens = [], [], [], []
     for p in range(passes):
         prompt = filler(size, seed_base + size + p * 1_000_003)
-        cold, _ = ask(url, model, prompt, 1, timeout, sampling)
+        cold, _ = ask(url, model, prompt, 1, timeout, sampling, cache_prompt=False)
         ti = cold.get("timings") or {}
         cached = ((cold.get("usage") or {}).get("prompt_tokens_details") or {}).get(
             "cached_tokens", ti.get("cache_n", 0)
         )
         if cached:
             raise RuntimeError(
-                f"cold prefill reused {cached} cached tokens; rerun with a different --seed-base"
+                f"cold prefill reused {cached} cached tokens despite cache_prompt=false; "
+                "if the server ignores that option, try a different --seed-base"
             )
         if ti.get("prompt_per_second"):
             prefill_tps.append(ti["prompt_per_second"])
