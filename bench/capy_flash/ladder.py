@@ -36,6 +36,7 @@ from request_options import (
     positive_int,
     request_headers,
     sampling_options,
+    server_base_url,
 )
 
 SCHEMA = "capy-flash-ladder/1"
@@ -202,6 +203,7 @@ def main():
     ap.add_argument("--note", default="", help="free-text note, e.g. the launch config in words")
     add_sampling_options(ap)
     args = ap.parse_args()
+    args.url = server_base_url(args.url)
 
     try:
         sizes = [positive_int(s) for s in args.sizes.split(",")]

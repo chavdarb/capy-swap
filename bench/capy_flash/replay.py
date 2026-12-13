@@ -21,6 +21,7 @@ from request_options import (
     positive_int,
     request_headers,
     sampling_options,
+    server_base_url,
 )
 
 
@@ -158,6 +159,7 @@ def main():
     parser.add_argument("--note", default="")
     add_sampling_options(parser)
     args = parser.parse_args()
+    args.url = server_base_url(args.url)
     sampling = sampling_options(args)
     with open(args.sessions) as source:
         sessions = json.load(source)

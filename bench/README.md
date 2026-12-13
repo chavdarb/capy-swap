@@ -4,7 +4,26 @@ Self-contained clients for measuring models served by this project. The scripts 
 chat-completions API exposed by llama-swap and do not require a separate Capy-Flash checkout,
 GPU-side tools, or Python packages. Python 3.11+ is required.
 
-Start the server with `./scripts/run.sh`, then run a benchmark from the repository root:
+## Server settings
+
+Copy [`.env.example`](../.env.example) to `.env` in the repository root and set:
+
+| Variable | Value |
+|---|---|
+| `SERVER_BASE_URL` | Server URL including the port, without `/v1`. Defaults to `http://127.0.0.1:8000`. Set it to `http://127.0.0.1:8000` if using the default LAN binding in `scripts/run.sh`. |
+| `SERVER_API_KEY` | Optional bearer token, used for both model listing and inference. Leave it unset for an unauthenticated server. |
+
+Use one `NAME=value` assignment per line. Values can be quoted; use separate lines for comments.
+The benchmark clients read `.env` from the checkout regardless of the current directory. The file
+is ignored by Git and excluded from the Docker build context. These settings configure the clients;
+the server bind address is still set with `BIND_ADDRESS` when running `scripts/run.sh`.
+
+Exported variables override `.env`. For a benchmark run, `--url URL` takes precedence over
+`SERVER_BASE_URL`. Set `SERVER_API_KEY` to an empty value to override a key from `.env` for one run.
+
+## Run a benchmark
+
+With the server running, run a benchmark from the repository root:
 
 ```bash
 # List the model IDs currently exposed by llama-swap
@@ -24,10 +43,8 @@ Start the server with `./scripts/run.sh`, then run a benchmark from the reposito
   --note "two-session concurrency"
 ```
 
-Use any model ID listed by `curl -fsS http://127.0.0.1:8000/v1/models`, such as
-`Qwen4-35B-A3B`, `Qwen3.8-Flash-Next`, or `Inkling-2-Mini`. Override the proxy URL with
-`--url URL` or `CAPY_BASE_URL`. Calling either wrapper without arguments lists the models from that
-endpoint. Set `CAPY_API_KEY` if the server requires a key.
+Use any model ID listed by either wrapper without arguments, such as `Qwen4-35B-A3B`,
+`Qwen3.8-Flash-Next`, or `Inkling-2-Mini`.
 
 Results are written to `bench/results/` by default (ignored by Git). Choose an explicit destination
 with `--out FILE`; all remaining options are passed to the corresponding Python client. Run

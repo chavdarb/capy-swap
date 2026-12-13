@@ -2,23 +2,17 @@
 """List model IDs exposed by an OpenAI-compatible /v1/models endpoint."""
 
 import json
-import os
 import sys
 import urllib.error
 import urllib.request
 
-
-DEFAULT_URL = "http://127.0.0.1:8000"
+from capy_flash.request_options import request_headers, server_base_url
 
 
 def main():
-    base_url = (sys.argv[1] if len(sys.argv) > 1 else os.environ.get("CAPY_BASE_URL", DEFAULT_URL)).rstrip("/")
-    headers = {}
-    api_key = os.environ.get("CAPY_API_KEY")
-    if api_key:
-        headers["Authorization"] = "Bearer " + api_key
-
-    request = urllib.request.Request(base_url + "/v1/models", headers=headers)
+    explicit_url = sys.argv[1] if len(sys.argv) > 1 else None
+    base_url = server_base_url(explicit_url).rstrip("/")
+    request = urllib.request.Request(base_url + "/v1/models", headers=request_headers())
     try:
         with urllib.request.urlopen(request, timeout=10) as response:
             payload = json.load(response)

@@ -1,8 +1,41 @@
 """Shared request controls for the ladder and agent replay clients."""
 
 import argparse
+from functools import cache
 import math
 import os
+from pathlib import Path
+
+
+@cache
+def dotenv_settings():
+    path = Path(__file__).resolve().parents[2] / ".env"
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        return {}
+
+    settings = {}
+    for line in lines:
+        name, separator, value = line.partition("=")
+        name = name.strip()
+        if not separator or name not in ("SERVER_BASE_URL", "SERVER_API_KEY"):
+            continue
+        value = value.strip()
+        if len(value) >= 2 and value[0] in ("'", '"') and value[-1] == value[0]:
+            value = value[1:-1]
+        settings[name] = value
+    return settings
+
+
+def server_setting(name):
+    if name in os.environ:
+        return os.environ[name]
+    return dotenv_settings().get(name)
+
+
+def server_base_url(explicit_url=None):
+    return explicit_url or server_setting("SERVER_BASE_URL") or "http://127.0.0.1:8000"
 
 
 def positive_int(value):
@@ -60,7 +93,7 @@ def sampling_options(args, default_reasoning=None):
 
 def request_headers():
     headers = {"Content-Type": "application/json"}
-    key = os.environ.get("CAPY_API_KEY")
+    key = server_setting("SERVER_API_KEY")
     if key:
         headers["Authorization"] = "Bearer " + key
     return headers

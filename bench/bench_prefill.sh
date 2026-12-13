@@ -5,7 +5,7 @@ set -euo pipefail
 
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 if (($# == 0)); then
-  exec python3 "$root/bench/list_models.py" "${CAPY_BASE_URL:-http://127.0.0.1:8000}"
+  exec python3 "$root/bench/list_models.py"
 fi
 if [[ $1 == -* ]]; then
   echo "Usage: $0 MODEL [--url URL] [--out FILE] [ladder options]" >&2
@@ -14,7 +14,7 @@ fi
 
 model=$1
 shift
-url=${CAPY_BASE_URL:-http://127.0.0.1:8000}
+url=
 output="$root/bench/results/prefill-$(date +%Y%m%d-%H%M%S)-$$.json"
 args=()
 while (($#)); do
