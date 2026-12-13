@@ -7,10 +7,10 @@ The plugin discovers models from llama-swap and adds an optional API-key connect
 On the machine running the OpenCode server, install OpenCode v2.5.1 and Node.js with npm. From this checkout's root, run:
 
 ```sh
-./integrations/opencode/install-opencode.sh http://127.0.0.1:8000/v1
+./integrations/opencode/install-opencode.sh
 ```
 
-Use your server's base URL ending in `/v1`, or omit the argument for an interactive prompt. Use HTTPS for a protected endpoint. The installer registers this directory in OpenCode's global `opencode.json` or `opencode.jsonc`. Keep the checkout at the registered path. Rerunning the installer updates the URL while preserving existing settings, JSONC comments, and preset overrides.
+The installer reads `SERVER_BASE_URL` from the environment or the repository-root `.env` and appends `/v1`. Pass an explicit URL ending in `/v1` to override it. If no URL is configured, the installer prompts in a terminal. Use HTTPS for a protected endpoint. The installer registers this directory in OpenCode's global `opencode.json` or `opencode.jsonc`. Keep the checkout at the registered path. Rerunning the installer updates the URL while preserving existing settings, JSONC comments, and preset overrides.
 
 For a protected endpoint, accept the sign-in prompt or use `/connect` → **llama-swap** → **API key** later. Skip sign-in for an unprotected endpoint.
 

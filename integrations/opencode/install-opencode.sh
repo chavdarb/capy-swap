@@ -7,7 +7,8 @@ Usage: install-opencode.sh [BASE_URL]
 
 Register the local llama-swap plugin in OpenCode's global config.
 BASE_URL is the server's OpenAI-compatible URL ending in /v1.
-In a terminal, the script can prompt for the URL and offer OpenCode sign-in.
+If omitted, use SERVER_BASE_URL from the environment or repository .env,
+appending /v1. If unset, prompt in a terminal.
 HELP
     exit 0
 fi
@@ -25,15 +26,26 @@ for command in opencode node npm; do
 done
 
 base_url="${1:-}"
+plugin_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+if [[ -z "$base_url" ]]; then
+    root_dir="$(cd -- "$plugin_dir/../.." && pwd)"
+    source "$root_dir/scripts/dotenv.sh"
+    server_url=${SERVER_BASE_URL-$(dotenv_value "$root_dir/.env" SERVER_BASE_URL)}
+    while [[ $server_url == */ ]]; do
+        server_url=${server_url%/}
+    done
+    if [[ -n "$server_url" ]]; then
+        base_url="$server_url/v1"
+    fi
+fi
 if [[ -z "$base_url" ]]; then
     if [[ ! -t 0 ]]; then
-        echo "Pass the llama-swap /v1 URL as an argument when running without a terminal." >&2
+        echo "Set SERVER_BASE_URL or pass the llama-swap /v1 URL as an argument." >&2
         exit 1
     fi
     read -r -p "llama-swap base URL (e.g. http://127.0.0.1:8000/v1): " base_url
 fi
 
-plugin_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 config_dir="$(opencode debug paths config)"
 if [[ "$config_dir" != /* || "$config_dir" == *$'\n'* ]]; then
     echo "Could not get the global config path. This installer targets OpenCode v2.5.1." >&2

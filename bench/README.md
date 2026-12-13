@@ -10,13 +10,13 @@ Copy [`.env.example`](../.env.example) to `.env` in the repository root and set:
 
 | Variable | Value |
 |---|---|
-| `SERVER_BASE_URL` | Server URL including the port, without `/v1`. Defaults to `http://127.0.0.1:8000`. Set it to `http://127.0.0.1:8000` if using the default LAN binding in `scripts/run.sh`. |
+| `SERVER_BASE_URL` | Server URL including the port, without `/v1`. Defaults to `http://127.0.0.1:8000`. Set it to the address reachable from the benchmark machine. |
 | `SERVER_API_KEY` | Optional bearer token, used for both model listing and inference. Leave it unset for an unauthenticated server. |
 
 Use one `NAME=value` assignment per line. Values can be quoted; use separate lines for comments.
 The benchmark clients read `.env` from the checkout regardless of the current directory. The file
-is ignored by Git and excluded from the Docker build context. These settings configure the clients;
-the server bind address is still set with `BIND_ADDRESS` when running `scripts/run.sh`.
+is ignored by Git and excluded from the Docker build context. The same file can set the server-side
+`BIND_ADDRESS` and `PORT` for `scripts/run.sh`.
 
 Exported variables override `.env`. For a benchmark run, `--url URL` takes precedence over
 `SERVER_BASE_URL`. Set `SERVER_API_KEY` to an empty value to override a key from `.env` for one run.
