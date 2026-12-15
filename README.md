@@ -27,7 +27,7 @@ an NVIDIA driver that supports the CUDA 13.5 runtime bundled with llama.cpp.
 
 ## Run the server
 
-1. Run `./scripts/build.sh`. It builds the Capy-Flash base first, then downloads and checksum-verifies llama-swap, llama.cpp, and its CUDA libraries for the final image. Edit `versions.env` to change the release pins and matching checksums. The current image is `capy-swap:0.17.4-280-b12977`.
+1. Run `./scripts/build.sh`. It builds the Capy-Flash base first, then downloads and checksum-verifies llama-swap, llama.cpp, and its CUDA libraries for the final image. Edit `versions.env` to change the release pins and matching checksums. The current image is `capy-swap:0.17.8-280-b12977`.
 2. Run `./scripts/download-models.sh` to prepare all five models under `models/`. It needs the Hugging Face CLI and a few hundred GB of disk; see [Model downloads](#model-downloads).
 3. Copy [`.env.example`](.env.example) to `.env` and adjust it for your installation, then run `./scripts/run.sh` in the foreground. By default, Docker publishes on `127.0.0.1:8000`. Set `BIND_ADDRESS` and `PORT` for a different listener, and `SERVER_BASE_URL` (without `/v1`) to the address that clients on your network can reach. Exported variables override `.env`. The local `.env` is excluded from Git and Docker builds. To protect the endpoint with a bearer token, set `SERVER_API_KEY`; see [API-key authentication](#api-key-authentication).
 
