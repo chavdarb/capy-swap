@@ -1,5 +1,6 @@
 {
   "Qwen3.8-27B": {
+    "vision": true,
     "sampling": { "temperature": 1.0, "topP": 0.95, "presencePenalty": 0 },
     "body": { "top_k": 20, "min_p": 0, "repetition_penalty": 1 },
     "compatibility": { "reasoningField": "reasoning_content", "requireReasoning": true },
@@ -26,6 +27,7 @@
     }
   },
   "Qwen3.8-Flash-Next": {
+    "vision": true,
     "sampling": { "temperature": 1.0, "topP": 0.95, "presencePenalty": 0 },
     "body": {
       "top_k": 20,
@@ -58,6 +60,7 @@
     }
   },
   "Qwen4-35B-A3B": {
+    "vision": true,
     "sampling": { "temperature": 1.0, "topP": 0.95, "presencePenalty": 0 },
     "body": {
       "top_k": 20,
@@ -90,6 +93,7 @@
     }
   },
   "Gemma-4-31B": {
+    "vision": true,
     "sampling": { "temperature": 1.0, "topP": 0.95 },
     "body": { "top_k": 64, "chat_template_kwargs": { "enable_thinking": true } },
     "compatibility": { "reasoningField": "reasoning_content" },

@@ -154,6 +154,25 @@ test("prefers context_length over max_input_tokens when both are reported", asyn
   assert.deepEqual(model.limit, { context: 147456, input: 147456, output: 65536 })
 })
 
+test("falls back to a preset vision declaration when the catalog reports no modalities", async (t) => {
+  const id = "Qwen4-35B-A3B"
+  const { models } = await harness(t, {
+    // The deployed ninfer-serve listing carries only id and max_input_tokens, so there is no vision field to read.
+    respond: () => Response.json({ data: [{ id, max_input_tokens: 262144 }] }),
+  })
+  const model = models.get(id)
+  assert.deepEqual(model.capabilities.input, ["text", "image"])
+})
+
+test("prefers catalog-reported modalities over a preset vision declaration", async (t) => {
+  const id = "Qwen4-35B-A3B"
+  const { models } = await harness(t, {
+    respond: () => Response.json({ data: [{ id, architecture: { input_modalities: ["text"] } }] }),
+  })
+  const model = models.get(id)
+  assert.deepEqual(model.capabilities.input, ["text"])
+})
+
 test("overrides auxiliary requests after the selected thinking-off variant", async (t) => {
   const { hooks, models } = await harness(t)
   const model = models.get(modelID)

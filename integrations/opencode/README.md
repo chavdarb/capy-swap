@@ -37,9 +37,9 @@ opencode run --model 'llama-swap/Qwen3.8-27B#thinking-off' -- 'Reply with exactl
 
 ## Model presets
 
-The catalog refreshes once a minute and when the active credential changes. Context and vision support come from `/v1/models`. Tool support follows `capabilities.function_calling`; if that field is missing, tools are enabled for the bundled models.
+The catalog refreshes once a minute and when the active credential changes. Context and vision support come from `/v1/models`. Because some upstreams report no image input, a bundled preset can also declare `vision: true` for a multimodal model the catalog leaves unspecified. Tool support follows `capabilities.function_calling`; if that field is missing, tools are enabled for the bundled models.
 
-[`model-presets.json`](model-presets.json) defines the sampling, thinking variants, and output ceilings. The Qwen presets replay earlier reasoning in `reasoning_content`. Titles and transient generation use the non-thinking Qwen profile or Inkling's minimum effort (`none`); compaction uses `low`. Ordinary agent turns keep their selected variant. The output ceilings are 65,536 tokens for Qwen and Inkling, bounded by the deployed context.
+[`model-presets.json`](model-presets.json) defines the sampling, thinking variants, output ceilings, and image-input support. The Qwen presets replay earlier reasoning in `reasoning_content`. Titles and transient generation use the non-thinking Qwen profile or Inkling's minimum effort (`none`); compaction uses `low`. Ordinary agent turns keep their selected variant. The output ceilings are 65,536 tokens for Qwen and Inkling, bounded by the deployed context.
 
 - The Qwen presets follow the [27B](https://huggingface.co/Qwen/Qwen3.8-27B#best-practices), [Flash-Next](https://huggingface.co/Qwen/Qwen3.8-Flash-Next#best-practices), and [Qwen4](https://huggingface.co/Qwen/Qwen4-35B-A3B#best-practices) model cards. Flash-Next defaults to `xhigh` and Qwen4 to `high`.
 - Inkling-2-Mini defaults to `high` (`0.9`) per its [chat template](https://huggingface.co/thinkingmachines/Inkling-2-Mini/blob/main/chat_template.jinja). Even at `none`, it still runs all three loop passes. The preset uses `top_k: 20` because [Capy-Flash v0.17.4](https://github.com/ValerioDolci/capy-flash/blob/v0.17.4/src/runtime/contract/sampling.cpp) caps top-k at 20 and resolves `0` to 20.

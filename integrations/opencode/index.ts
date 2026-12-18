@@ -40,6 +40,7 @@ type ModelPreset = RequestPreset & {
   compatibility?: Model.Info["compatibility"]
   limit?: { output?: number }
   variants?: Record<string, RequestPreset>
+  vision?: boolean
 }
 
 function configObject(value: unknown, path: string): Record<string, unknown> {
@@ -179,8 +180,15 @@ function buildModelInfo(entry: CatalogModel, preset: ModelPreset | undefined): M
   )
   const inputModalities = entry.architecture?.input_modalities
   const vision = entry.capabilities?.vision
+  // The catalog is authoritative when it reports a modality. llama-swap fills `capabilities.vision` or
+  // `architecture.input_modalities` in only for upstreams it recognises and leaves others alone, so a catalog that
+  // reports neither falls back to a preset `vision` declaration for models it cannot describe.
   const acceptsImages =
-    typeof vision === "boolean" ? vision : Array.isArray(inputModalities) && inputModalities.includes("image")
+    typeof vision === "boolean"
+      ? vision
+      : Array.isArray(inputModalities)
+        ? inputModalities.includes("image")
+        : preset?.vision === true
   const tools = entry.capabilities?.function_calling
   const output = preset?.limit?.output ?? model.limit.output
 
