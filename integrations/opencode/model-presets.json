@@ -97,6 +97,7 @@
     "sampling": { "temperature": 1.0, "topP": 0.95 },
     "body": { "top_k": 64, "chat_template_kwargs": { "enable_thinking": true } },
     "compatibility": { "reasoningField": "reasoning_content" },
+    "limit": { "output": 65536 },
     "auxiliary": {
       "title": { "body": { "chat_template_kwargs": { "enable_thinking": false } } },
       "generate": { "body": { "chat_template_kwargs": { "enable_thinking": false } } },
@@ -109,6 +110,7 @@
   "Inkling-2-Mini": {
     "sampling": { "temperature": 1.0, "topP": 1.0, "presencePenalty": 0 },
     "body": { "top_k": 20, "min_p": 0, "reasoning_effort": "high" },
+    "compatibility": { "reasoningField": "reasoning_content" },
     "limit": { "output": 65536 },
     "auxiliary": {
       "title": { "body": { "reasoning_effort": "none" } },

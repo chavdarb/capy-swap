@@ -235,6 +235,8 @@ test("publishes Gemma sampling and thinking controls for primary and auxiliary r
   const model = models.get(id)
   assert.equal(model.capabilities.tools, true)
   assert.deepEqual(model.compatibility, { reasoningField: "reasoning_content" })
+  // The bundled preset caps output at 65536, below the reported 147456 context window.
+  assert.deepEqual(model.limit, { context: 147456, input: 147456, output: 65536 })
   assert.deepEqual(model.body, { top_k: 64, chat_template_kwargs: { enable_thinking: true } })
   const off = model.variants.find(({ id: variant }) => variant === "thinking-off")
   assert.deepEqual(off.body, { chat_template_kwargs: { enable_thinking: false } })
@@ -265,6 +267,18 @@ test("publishes Gemma sampling and thinking controls for primary and auxiliary r
       top_p: 0.95,
     })
   }
+})
+
+test("publishes Inkling reasoning extraction, output ceiling, and text-only input", async (t) => {
+  const id = "Inkling-2-Mini"
+  const { models } = await harness(t, {
+    // The deployed ninfer-serve listing carries only id and max_input_tokens, and Inkling is served without --vision.
+    respond: () => Response.json({ data: [{ id, max_input_tokens: 327680 }] }),
+  })
+  const model = models.get(id)
+  assert.deepEqual(model.compatibility, { reasoningField: "reasoning_content" })
+  assert.deepEqual(model.limit, { context: 327680, input: 327680, output: 65536 })
+  assert.deepEqual(model.capabilities.input, ["text"])
 })
 
 test("rejects invalid configuration", async () => {
