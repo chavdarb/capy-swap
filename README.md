@@ -27,8 +27,8 @@ an NVIDIA driver that supports the CUDA 13.5 runtime bundled with llama.cpp.
 
 ## Run the server
 
-1. Run `./scripts/build.sh`. It builds the Capy-Flash base first, then downloads and checksum-verifies llama-swap, llama.cpp, and its CUDA libraries for the final image. Edit `versions.env` to change the release pins and matching checksums. The current image is `capy-swap:0.17.8-280-b12977`.
-2. Run `./scripts/download-models.sh` to prepare all five models under `models/`. It needs the Hugging Face CLI and a few hundred GB of disk; see [Model downloads](#model-downloads).
+1. Run `./scripts/build.sh`. It builds the Capy-Flash base first, then downloads and checksum-verifies llama-swap, llama.cpp, and its CUDA libraries for the final image. Edit `versions.env` to change the release pins and matching checksums. The current image is `capy-swap:0.18.0-280-b12977`.
+2. Run `./scripts/download-models.sh` to prepare all five models under `models/`. It needs the Hugging Face CLI, Python dependencies for Inkling vision, and a few hundred GB of disk; see [Model downloads](#model-downloads).
 3. Copy [`.env.example`](.env.example) to `.env` and adjust it for your installation, then run `./scripts/run.sh` in the foreground. By default, Docker publishes on `127.0.0.1:8000`. Set `BIND_ADDRESS` and `PORT` for a different listener, and `SERVER_BASE_URL` (without `/v1`) to the address that clients on your network can reach. Exported variables override `.env`. The local `.env` is excluded from Git and Docker builds. To protect the endpoint with a bearer token, set `SERVER_API_KEY`; see [API-key authentication](#api-key-authentication).
 
 ### Smoke test
@@ -89,11 +89,12 @@ for manual configuration, model presets, and tests.
 
 Run releases locally on the GPU machine. You need the usual Docker and NVIDIA setup,
 `openssl`, internet access for the build and client dependencies, and both GPUs free.
-The smoke test loads only `Qwen3.8-27B` and `Gemma-4-31B`; prepare those models first if needed:
+The smoke test loads `Qwen3.8-27B`, `Gemma-4-31B`, and `Inkling-2-Mini`; prepare those models first if needed:
 
 ```sh
 ./scripts/download-models.sh Qwen3.8-27B
 ./scripts/download-models.sh Gemma-4-31B
+./scripts/download-models.sh Inkling-2-Mini
 ```
 
 Run validation by itself from any checkout:
@@ -105,11 +106,12 @@ Run validation by itself from any checkout:
 This builds the pinned image and starts a temporary server and client on a private Docker
 network without publishing a host port. It checks `/health`, API-key enforcement, and
 discovery of all five configured models. It runs short requests against both backends
-directly and through the OpenCode plugin. The client runs the plugin's checks and tests,
-installs the latest stable OpenCode, then registers the read-only plugin checkout using
-the normal installer and a disposable key. A failure exits nonzero and prints server logs;
-the containers and network are removed when the script exits. This does not use your local
-`.env` or OpenCode config. Set `CAPY_SWAP_MODELS_DIR` if your models are outside `models/`.
+directly and through the OpenCode plugin, including an Inkling image attachment. The client
+runs the plugin's checks and tests, installs the latest stable OpenCode, then registers the
+read-only plugin checkout using the normal installer and a disposable key. A failure exits
+nonzero and prints server logs. The containers and network are removed when the script exits.
+This does not use your local `.env` or OpenCode config. Set `CAPY_SWAP_MODELS_DIR` if your
+models are outside `models/`.
 
 To tag a release, switch to `main` and commit any pending changes first:
 
@@ -137,10 +139,11 @@ Reference speeds on two RTX 5060 Ti 16 GB cards. Rates are medians from three si
 | Qwen3.8-27B | 262,144 | 432,640 | 2 | 5,641.2 | 85.0 |
 | Qwen4-35B-A3B | 262,144 | 495,488 | 2 | 3,956.7 | 183.8 |
 | Qwen3.8-Flash-Next | 262,144 | 524,288 | 2 | 2,235.2 | 104.2 |
-| Inkling-2-Mini | 327,680 | 327,680 | 1 | 3,471.0 | 80.3 |
+| Inkling-2-Mini | 286,720 | 286,720 | 1 | 3,316.0 | 68.9 |
 | Gemma-4-31B | 147,456 | 147,456 | 1 | 1,338.8 | 49.2 |
 
 Flash-Next has enough KV cache for two requests at the full 262,144-token limit. Gemma's configured limit exceeds its reported 131,072-token training context.
+Inkling's rates are from the 32K text benchmark with vision enabled. A separate request identified a circle's color in a 2560×2560 image at 284,648 total input tokens.
 
 In a separate single-client Qwen3.8-27B benchmark, **Capy-Flash processed prompts nearly twice as fast as my previous vLLM setup**: 5,193 vs. 2,825 input tokens/s at 32K and 4,076 vs. 2,200 input tokens/s at 64K.
 
@@ -166,6 +169,19 @@ The download script needs Bash, Python 3.10+, the [Hugging Face CLI](https://hug
 The script pins the model revisions and verifies checksums. It builds the vision-enabled Flash-Next using Capy-Flash's pinned `add_vision.py`, which downloads only the donor's vision weights. The text-only artifact is staged under `models/.download/` and removed after the vision build is verified and installed. Downloads can be retried from staging; existing installed models are verified and reused, and invalid ones are reported without being replaced.
 
 The Flash-Next build needs disk space for both its text input and its vision output at once, so it runs first. Verification reads the model data and can take several minutes.
+
+`./scripts/download-models.sh Inkling-2-Mini` builds the image-enabled Inkling artifact for the existing API model ID. Use a Python environment with NumPy and CPU-capable PyTorch available to `python3`, for example:
+
+```sh
+python3 -m venv ~/.venvs/capy-swap
+source ~/.venvs/capy-swap/bin/activate
+python -m pip install numpy huggingface-hub
+python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+./scripts/download-models.sh Inkling-2-Mini
+./scripts/download-models.sh --verify Inkling-2-Mini
+```
+
+The builder reuses a verified `models/inkling2-mini/` text install if present and fetches about 637 MB for the vision tower. Allow 23 GB free for the build, plus space for any missing text download (about 20.3 GB). The new artifact occupies about 21 GB under `models/inkling2-mini-nvfp4-vision/`. Once the vision artifact passes verification, a normal install removes the original text artifact, including on reruns with vision already installed. An installed vision artifact can be verified and the old text artifact cleaned up without `hf` or PyTorch. `--verify` never removes files. Rebuild the Docker image and restart the server to use the vision artifact.
 
 `Gemma-4-31B` uses [Unsloth's Gemma 4 31B instruction-tuned QAT GGUF](https://huggingface.co/unsloth/gemma-4-31B-it-qat-GGUF), quantized as `UD-Q4_K_XL`, with an F16 vision projector and the recommended Q4_0 MTP drafter. The three files take about **18.8 GB** under `models/gemma-4-31b/`. Rerunning the download command for an existing Gemma installation verifies the model and projector and adds the drafter. The deployment uses up to three speculative draft tokens and configures a 147,456-token KV cache pool with `q8_0` keys and values for a single request.
 

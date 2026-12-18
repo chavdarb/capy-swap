@@ -269,16 +269,16 @@ test("publishes Gemma sampling and thinking controls for primary and auxiliary r
   }
 })
 
-test("publishes Inkling reasoning extraction, output ceiling, and text-only input", async (t) => {
+test("publishes Inkling reasoning extraction, deployed context, and image input", async (t) => {
   const id = "Inkling-2-Mini"
   const { models } = await harness(t, {
-    // The deployed ninfer-serve listing carries only id and max_input_tokens, and Inkling is served without --vision.
-    respond: () => Response.json({ data: [{ id, max_input_tokens: 327680 }] }),
+    // The vision preset covers listings that only report the model ID and context.
+    respond: () => Response.json({ data: [{ id, max_input_tokens: 286720 }] }),
   })
   const model = models.get(id)
   assert.deepEqual(model.compatibility, { reasoningField: "reasoning_content" })
-  assert.deepEqual(model.limit, { context: 327680, input: 327680, output: 65536 })
-  assert.deepEqual(model.capabilities.input, ["text"])
+  assert.deepEqual(model.limit, { context: 286720, input: 286720, output: 65536 })
+  assert.deepEqual(model.capabilities.input, ["text", "image"])
 })
 
 test("rejects invalid configuration", async () => {

@@ -125,18 +125,18 @@ models:
 
   Inkling-2-Mini:
     capabilities:
-      in: [text]
+      in: [text, image]
       out: [text]
       tools: true
-      context: 327680
+      context: 286720
     env:
       - "CUDA_VISIBLE_DEVICES=0,1"
     proxy: "http://127.0.0.1:${PORT}"
     cmd: >
-      ninfer-serve /models/inkling2-mini/capy-flash-inkling2-mini-nvfp4.ninfer
+      ninfer-serve /models/inkling2-mini-nvfp4-vision/capy-flash-inkling2-mini-nvfp4_vision.ninfer
       --tp 2
       --devices 0,1
-      --max-context 327680
+      --max-context 286720
       --kv-capacity auto
       --vram-headroom-mib 128
       --max-concurrency 1
@@ -146,6 +146,8 @@ models:
       --draft-tokens 3
       --embedding-host
       --prefill-chunk 4096
+      --vision
+      --vision-device 1
       --model-id ${MODEL_ID}
       --cors
       --host 127.0.0.1
