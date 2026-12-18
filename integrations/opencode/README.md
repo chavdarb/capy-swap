@@ -1,10 +1,10 @@
 # capy-swap for OpenCode
 
-The plugin discovers models from llama-swap and adds an optional API-key connection to OpenCode. It targets OpenCode v2.5.1 and runs directly from [`index.ts`](index.ts).
+The plugin discovers models from llama-swap and adds an optional API-key connection to OpenCode. It runs directly from [`index.ts`](index.ts) and was validated with OpenCode v2.6.4.
 
 ## Install
 
-The plugin is standalone: it needs only the server URL and, for a protected endpoint, the API key. On the machine running the OpenCode server, install OpenCode v2.5.1, clone this repository, and run the installer with your server's address:
+The plugin is standalone: it needs only the server URL and, for a protected endpoint, the API key. On the machine running OpenCode, install OpenCode, clone this repository, and run the installer with your server's address:
 
 ```sh
 ./integrations/opencode/install-opencode.sh http://192.168.1.10:8000/v1

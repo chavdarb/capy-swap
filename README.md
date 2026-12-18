@@ -65,7 +65,7 @@ curl -fsS "${auth[@]}" "$server_url/v1/chat/completions" \
 The optional capy-swap plugin is standalone: it needs only the server URL and, for a protected
 endpoint, the API key. Install it on the machine running OpenCode, not necessarily on the GPU box.
 
-1. Install OpenCode v2.5.1 on the client machine. The installer is a shell script that also
+1. Install OpenCode on the client machine (validated with v2.6.4). The installer is a shell script that also
    needs `jq`, standard on Ubuntu 24.04; the plugin itself needs no runtime.
 2. Clone this repository on that machine, for example `git clone https://github.com/chavdarb/capy-swap.git`.
 3. Run the installer with the address of your llama-swap server:
@@ -107,8 +107,9 @@ This builds the pinned image and starts a temporary server and client on a priva
 network without publishing a host port. It checks `/health`, API-key enforcement, and
 discovery of all five configured models. It runs short requests against both backends
 directly and through the OpenCode plugin, including an Inkling image attachment. The client
-runs the plugin's checks and tests, installs the latest stable OpenCode, then registers the
-read-only plugin checkout using the normal installer and a disposable key. A failure exits
+runs the plugin's checks and tests, installs the latest stable OpenCode (v2.6.4 in the recorded
+validation), then registers the read-only plugin checkout using the normal installer and a
+disposable key. A failure exits
 nonzero and prints server logs. The containers and network are removed when the script exits.
 This does not use your local `.env` or OpenCode config. Set `CAPY_SWAP_MODELS_DIR` if your
 models are outside `models/`.
