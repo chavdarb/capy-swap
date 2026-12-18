@@ -1,9 +1,9 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { Model } from "@opencode/plugin"
-import plugin from "llama-swap"
+import plugin from "capy-swap"
 
-const providerID = "llama-swap"
+const providerID = "capy-swap"
 const modelID = "Qwen3.8-Flash-Next"
 const baseURL = "http://localhost:8000/v1"
 
@@ -359,7 +359,7 @@ test("a rejected key clears the catalog and reports needs_auth once", async (t) 
   await until(() => state.fetches >= 2, "a credential event for this integration must refresh the catalog")
   await sleep(20)
   assert.equal(state.fetches, 2, "events for other integrations must not refresh the catalog")
-  assert.deepEqual(statusUpdates, [{ status: "needs_auth", message: "llama-swap rejected the API key" }])
+  assert.deepEqual(statusUpdates, [{ status: "needs_auth", message: "capy-swap rejected the API key" }])
   assert.equal(connection.status.status, "needs_auth")
   assert.equal(models.size, 0)
 })
@@ -373,11 +373,11 @@ test("a first discovery rejection reports needs_auth without clearing anything",
   assert.equal(state.fetches, 1)
   assert.equal(state.reloads, 0)
   assert.equal(models.size, 0)
-  assert.deepEqual(statusUpdates, [{ status: "needs_auth", message: "llama-swap rejected the API key" }])
+  assert.deepEqual(statusUpdates, [{ status: "needs_auth", message: "capy-swap rejected the API key" }])
 })
 
 test("successful discovery clears a stale needs_auth status", async (t) => {
-  const connection = { status: { status: "needs_auth", message: "llama-swap rejected the API key" } }
+  const connection = { status: { status: "needs_auth", message: "capy-swap rejected the API key" } }
   const { models, statusUpdates } = await harness(t, { connection })
   assert.equal(models.size, 1)
   assert.deepEqual(statusUpdates, [undefined])

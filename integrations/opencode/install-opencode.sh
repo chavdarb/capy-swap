@@ -5,7 +5,7 @@ if [[ ${1:-} == --help || ${1:-} == -h ]]; then
     cat <<'HELP'
 Usage: install-opencode.sh [BASE_URL] [--api-key-stdin]
 
-Register the local llama-swap plugin in OpenCode's global config.
+Register the local capy-swap plugin in OpenCode's global config.
 BASE_URL is the server's OpenAI-compatible URL ending in /v1. It is the
 only setting the plugin needs; this installer reads no repository config.
 If BASE_URL is omitted, the installer prompts for it in a terminal.
@@ -116,7 +116,7 @@ if [[ -e $json_file ]]; then
     fi
 fi
 
-# Match an existing llama-swap entry: the entry string or its package field is a
+# Match an existing capy-swap entry: the entry string or its package field is a
 # path (absolute, ./relative, ~/…, or file:) that resolves to this plugin directory.
 matches=()
 match_json="["
@@ -147,7 +147,7 @@ if [[ -n $config_text ]]; then
 fi
 match_json="${match_json%,}]"
 if (( ${#matches[@]} > 1 )); then
-    echo "Installation failed: multiple llama-swap entries found in the global config. Keep one entry and rerun." >&2
+    echo "Installation failed: multiple capy-swap entries found in the global config. Keep one entry and rerun." >&2
     exit 1
 fi
 
@@ -158,7 +158,7 @@ if [[ -n $config_text ]]; then
             --arg base_url "$base_url" '
             if (.plugins[$i] | type) == "object" then
                 if .plugins[$i].options != null and (.plugins[$i].options | type) != "object" then
-                    error("llama-swap options in the existing entry must be an object")
+                    error("capy-swap options in the existing entry must be an object")
                 else
                     .plugins[$i] |= (.package = $plugin_dir | (.options = ((.options // {}) | .baseURL = $base_url)))
                 end
@@ -179,7 +179,7 @@ fi
 if [[ $updated != "$config_text" ]]; then
     target_dir=$(dirname -- "$target")
     mkdir -p -- "$target_dir"
-    staging_dir=$(mktemp -d -- "$target_dir/.llama-swap-XXXXXX")
+    staging_dir=$(mktemp -d -- "$target_dir/.capy-swap-XXXXXX")
     staged="$staging_dir/config"
     printf '%s\n' "$updated" > "$staged"
     if [[ -e $target ]]; then
@@ -196,21 +196,21 @@ if [[ $updated != "$config_text" ]]; then
     rm -rf -- "$staging_dir"
 fi
 
-echo "llama-swap configured in ${json_file}"
+echo "capy-swap configured in ${json_file}"
 
 if [[ -n "$api_key" ]]; then
-    if ! opencode auth login llama-swap --method key --answer "key=${api_key}"; then
-        echo "Plugin configured. To retry sign-in, use /connect → llama-swap → API key." >&2
+    if ! opencode auth login capy-swap --method key --answer "key=${api_key}"; then
+        echo "Plugin configured. To retry sign-in, use /connect → capy-swap → API key." >&2
         exit 1
     fi
 elif [[ -t 0 && -t 1 ]]; then
     read -r -p "Sign in now for a protected endpoint? [y/N] " answer || answer=
     if [[ "$answer" == [yY] || "$answer" == [yY][eE][sS] ]]; then
-        if ! opencode auth login llama-swap --method key; then
-            echo "Plugin configured. To retry sign-in, use /connect → llama-swap → API key." >&2
+        if ! opencode auth login capy-swap --method key; then
+            echo "Plugin configured. To retry sign-in, use /connect → capy-swap → API key." >&2
             exit 1
         fi
     fi
 fi
 
-echo "In OpenCode, use /connect → llama-swap → API key if sign-in is needed, then /models."
+echo "In OpenCode, use /connect → capy-swap → API key if sign-in is needed, then /models."

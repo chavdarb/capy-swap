@@ -1,7 +1,7 @@
 import { Integration, Model, Plugin, Provider } from "@opencode/plugin"
 import bundledPresetsJson from "./model-presets.json" with { type: "json" }
 
-const pluginID = "llama-swap"
+const pluginID = "capy-swap"
 const providerID = Provider.ID.make(pluginID)
 const integrationID = Integration.ID.make(pluginID)
 
@@ -46,7 +46,7 @@ type ModelPreset = RequestPreset & {
 function configObject(value: unknown, path: string): Record<string, unknown> {
   if (value === undefined) return {}
   if (!value || typeof value !== "object" || Array.isArray(value)) {
-    throw new Error(`llama-swap ${path} must be an object`)
+    throw new Error(`capy-swap ${path} must be an object`)
   }
   return value as Record<string, unknown>
 }
@@ -63,10 +63,10 @@ function mergeSampling(defaults: Sampling | undefined, sampling: unknown, path: 
   const merged: Sampling = { ...defaults }
   for (const [key, value] of Object.entries(configObject(sampling, `${path}.sampling`))) {
     if (!isSamplingKey(key)) {
-      throw new Error(`llama-swap ${path}.sampling.${key} is not a supported sampling setting`)
+      throw new Error(`capy-swap ${path}.sampling.${key} is not a supported sampling setting`)
     }
     if (typeof value !== "number" || !Number.isFinite(value)) {
-      throw new Error(`llama-swap ${path}.sampling.${key} must be a finite number`)
+      throw new Error(`capy-swap ${path}.sampling.${key} must be a finite number`)
     }
     merged[key] = value
   }
@@ -113,7 +113,7 @@ function mergeAuxiliary(
   for (const [kind, value] of Object.entries(configObject(override.auxiliary, `${path}.auxiliary`))) {
     const requestPath = `${path}.auxiliary.${kind}`
     if (!isAuxiliaryKind(kind)) {
-      throw new Error(`llama-swap ${requestPath} is not a supported request kind`)
+      throw new Error(`capy-swap ${requestPath} is not a supported request kind`)
     }
     if (value === null) delete auxiliary[kind]
     else auxiliary[kind] = mergeRequestPreset(auxiliary[kind], configObject(value, requestPath), requestPath)
@@ -131,7 +131,7 @@ function resolveOutputLimit(
   if (output === null) return { output: undefined }
   if (output === undefined) return { output: defaults?.output }
   if (typeof output !== "number" || !Number.isSafeInteger(output) || output < 1) {
-    throw new Error(`llama-swap ${path}.limit.output must be a positive integer or null`)
+    throw new Error(`capy-swap ${path}.limit.output must be a positive integer or null`)
   }
   return { output }
 }
@@ -216,14 +216,14 @@ function buildModelInfo(entry: CatalogModel, preset: ModelPreset | undefined): M
 
 function resolveBaseURL(option: unknown): string {
   if (typeof option !== "string") {
-    throw new Error("llama-swap requires a baseURL ending in /v1")
+    throw new Error("capy-swap requires a baseURL ending in /v1")
   }
   const url = new URL(option)
   if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
-    throw new Error("llama-swap baseURL must be an HTTP(S) URL without credentials, a query, or a fragment")
+    throw new Error("capy-swap baseURL must be an HTTP(S) URL without credentials, a query, or a fragment")
   }
   const baseURL = url.href.replace(/\/+$/, "")
-  if (!baseURL.endsWith("/v1")) throw new Error("llama-swap baseURL must end in /v1")
+  if (!baseURL.endsWith("/v1")) throw new Error("capy-swap baseURL must end in /v1")
   return baseURL
 }
 
@@ -297,7 +297,7 @@ async function startCatalogSync(
         await ctx.integration.connection.status({
           integrationID,
           connection,
-          status: { status: "needs_auth", message: "llama-swap rejected the API key" },
+          status: { status: "needs_auth", message: "capy-swap rejected the API key" },
         })
       }
       return
@@ -321,7 +321,7 @@ async function startCatalogSync(
         if (!controller.signal.aborted) await refresh()
       })
       .catch((error: unknown) => {
-        if (!controller.signal.aborted) console.warn("llama-swap:", error instanceof Error ? error.message : error)
+        if (!controller.signal.aborted) console.warn("capy-swap:", error instanceof Error ? error.message : error)
       })
     return pending
   }
@@ -335,7 +335,7 @@ async function startCatalogSync(
       if (event.data.integrationID === integrationID) void scheduleRefresh()
     }
   })().catch((error: unknown) => {
-    if (!controller.signal.aborted) console.warn("llama-swap credential events:", error)
+    if (!controller.signal.aborted) console.warn("capy-swap credential events:", error)
   })
   const timer = setInterval(() => void scheduleRefresh(), catalogRefreshIntervalMs)
   await scheduleRefresh()

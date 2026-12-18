@@ -62,7 +62,7 @@ curl -fsS "${auth[@]}" "$server_url/v1/chat/completions" \
 
 ## Use in OpenCode
 
-The optional llama-swap plugin is standalone: it needs only the server URL and, for a protected
+The optional capy-swap plugin is standalone: it needs only the server URL and, for a protected
 endpoint, the API key. Install it on the machine running OpenCode, not necessarily on the GPU box.
 
 1. Install OpenCode v2.5.1 on the client machine. The installer is a shell script that also
@@ -79,7 +79,7 @@ endpoint, the API key. Install it on the machine running OpenCode, not necessari
 4. For a protected endpoint, pass the API key during installation, either by exporting
    `SERVER_API_KEY` before the command or by accepting the interactive sign-in prompt.
 5. Verify model discovery without loading a model with `/models` or `opencode models`, then
-   pick a model such as `llama-swap/Qwen3.8-27B`.
+   pick a model such as `capy-swap/Qwen3.8-27B`.
 
 The plugin keeps working after the terminal closes, and rerunning the installer updates the URL
 while preserving your settings. See the [OpenCode integration guide](integrations/opencode/README.md)
@@ -107,7 +107,7 @@ In a separate single-client Qwen3.8-27B benchmark, **Capy-Flash processed prompt
 
 Set `SERVER_API_KEY` in `.env` to a secret token (generate one with `openssl rand -hex 32`), then start or restart `./scripts/run.sh`. llama-swap requires that key for model listing and inference. Send `Authorization: Bearer <key>` with API requests; a missing or incorrect key returns `401`. An unset or empty key leaves authentication off. `/health` remains available without a key.
 
-Benchmarks use `SERVER_API_KEY` automatically. In OpenCode, use `/connect` → **llama-swap** → **API key**. Use HTTPS when sending the key over the network. If you have an older image built with the `/v1/models` health check, rebuild it so Docker can check `/health` without credentials.
+Benchmarks use `SERVER_API_KEY` automatically. In OpenCode, use `/connect` → **capy-swap** → **API key**. Use HTTPS when sending the key over the network. If you have an older image built with the `/v1/models` health check, rebuild it so Docker can check `/health` without credentials.
 
 ### Model downloads
 
@@ -137,7 +137,7 @@ options, and result interpretation.
 
 ### OpenCode plugin
 
-The installer registers the plugin directory in OpenCode's global config with the `baseURL` you pass. It is a shell script needing only OpenCode and `jq`, and it reads no repository configuration: the URL comes from the argument or an interactive prompt, and the API key from `SERVER_API_KEY`, an interactive sign-in, or `/connect` → **llama-swap** → **API key** later. Keep the checkout at the registered path; rerunning the installer updates the URL while preserving existing settings and preset overrides.
+The installer registers the plugin directory in OpenCode's global config with the `baseURL` you pass. It is a shell script needing only OpenCode and `jq`, and it reads no repository configuration: the URL comes from the argument or an interactive prompt, and the API key from `SERVER_API_KEY`, an interactive sign-in, or `/connect` → **capy-swap** → **API key** later. Keep the checkout at the registered path; rerunning the installer updates the URL while preserving existing settings and preset overrides.
 
 The plugin discovers models from `/v1/models`, applies per-model presets for sampling, thinking
 variants, and output ceilings, and refreshes the catalog once a minute. For manual configuration,

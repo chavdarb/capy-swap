@@ -1,4 +1,4 @@
-# llama-swap for OpenCode
+# capy-swap for OpenCode
 
 The plugin discovers models from llama-swap and adds an optional API-key connection to OpenCode. It targets OpenCode v2.5.1 and runs directly from [`index.ts`](index.ts).
 
@@ -12,7 +12,7 @@ The plugin is standalone: it needs only the server URL and, for a protected endp
 
 The URL must end in `/v1`; `http://127.0.0.1:8000/v1` is the value for a server on the same machine. If you omit it, the installer prompts in a terminal. It reads no repository configuration, so no `.env` is involved. Use HTTPS for a protected endpoint. The installer is a shell script needing only OpenCode and `jq` (standard on Ubuntu 24.04); the plugin itself needs no runtime because OpenCode runs [`index.ts`](index.ts) directly. It edits the JSON config `opencode.json`, preserving unrelated settings; a commented `opencode.jsonc` cannot be edited safely, so the installer prints the entry to add by hand. Keep the checkout at the registered path. Rerunning the installer updates the URL while preserving existing settings and preset overrides.
 
-For a protected endpoint, pass the API key during installation by exporting `SERVER_API_KEY` first or piping the key with `--api-key-stdin`, or accept the interactive sign-in prompt. Because `--answer` exposes the key to the process list, prefer the interactive prompt over a shared machine. You can also sign in later with `/connect` → **llama-swap** → **API key**. Skip sign-in for an unprotected endpoint.
+For a protected endpoint, pass the API key during installation by exporting `SERVER_API_KEY` first or piping the key with `--api-key-stdin`, or accept the interactive sign-in prompt. Because `--answer` exposes the key to the process list, prefer the interactive prompt over a shared machine. You can also sign in later with `/connect` → **capy-swap** → **API key**. Skip sign-in for an unprotected endpoint.
 
 To configure manually, add this entry to `plugins` in your global config:
 
@@ -25,6 +25,10 @@ To configure manually, add this entry to `plugins` in your global config:
 }
 ```
 
+## Upgrading from the llama-swap plugin name
+
+Earlier versions registered the plugin as `llama-swap`. Rerun the installer to update the config entry, then sign in again with `/connect` → **capy-swap** → **API key**. The old `llama-swap` sign-in no longer applies, and model references change from `llama-swap/...` to `capy-swap/...`.
+
 ## Verify
 
 Run `/models` or `opencode models` to check discovery without loading a model. If the catalog is missing, verify that `/v1/models` is reachable from the OpenCode server and that any required key is valid. Use `/reload` if an open TUI hasn't picked up the config change.
@@ -32,7 +36,7 @@ Run `/models` or `opencode models` to check discovery without loading a model. I
 To test inference with a deployed model:
 
 ```sh
-opencode run --model 'llama-swap/Qwen3.8-27B#thinking-off' -- 'Reply with exactly READY.'
+opencode run --model 'capy-swap/Qwen3.8-27B#thinking-off' -- 'Reply with exactly READY.'
 ```
 
 ## Model presets
