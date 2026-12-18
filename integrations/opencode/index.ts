@@ -160,6 +160,7 @@ type CatalogModel = {
   id: string
   context_length?: number
   context_window?: number
+  max_input_tokens?: number
   meta?: { n_ctx?: number }
   architecture?: { input_modalities?: string[] }
   capabilities?: { vision?: boolean; function_calling?: boolean }
@@ -173,7 +174,7 @@ function isCatalogModel(entry: unknown): entry is CatalogModel {
 
 function buildModelInfo(entry: CatalogModel, preset: ModelPreset | undefined): Model.Info {
   const model = Model.Info.default(providerID, Model.ID.make(entry.id))
-  const context = [entry.meta?.n_ctx, entry.context_length, entry.context_window].find(
+  const context = [entry.meta?.n_ctx, entry.context_length, entry.context_window, entry.max_input_tokens].find(
     (value) => typeof value === "number" && Number.isSafeInteger(value) && value > 0,
   )
   const inputModalities = entry.architecture?.input_modalities

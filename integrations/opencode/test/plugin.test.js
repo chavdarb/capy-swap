@@ -135,6 +135,25 @@ test("publishes catalog metadata and merges model and variant presets", async (t
   assert.deepEqual(event.options, { temperature: 0.6, topP: 0.8, presencePenalty: 1.5 })
 })
 
+test("resolves the context window from max_input_tokens when the catalog omits the others", async (t) => {
+  const id = "Qwen4-35B-A3B"
+  const { models } = await harness(t, {
+    respond: () => Response.json({ data: [{ id, max_input_tokens: 262144 }] }),
+  })
+  const model = models.get(id)
+  // The bundled preset caps output at 65536, below the reported 262144 context window.
+  assert.deepEqual(model.limit, { context: 262144, input: 262144, output: 65536 })
+})
+
+test("prefers context_length over max_input_tokens when both are reported", async (t) => {
+  const id = "Qwen4-35B-A3B"
+  const { models } = await harness(t, {
+    respond: () => Response.json({ data: [{ id, context_length: 147456, max_input_tokens: 262144 }] }),
+  })
+  const model = models.get(id)
+  assert.deepEqual(model.limit, { context: 147456, input: 147456, output: 65536 })
+})
+
 test("overrides auxiliary requests after the selected thinking-off variant", async (t) => {
   const { hooks, models } = await harness(t)
   const model = models.get(modelID)
