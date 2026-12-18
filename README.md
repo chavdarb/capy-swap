@@ -28,8 +28,8 @@ an NVIDIA driver that supports the CUDA 13.5 runtime bundled with llama.cpp.
 ## Run the server
 
 1. Run `./scripts/build.sh`. It builds the Capy-Flash base first, then downloads and checksum-verifies llama-swap, llama.cpp, and its CUDA libraries for the final image. Edit `versions.env` to change the release pins and matching checksums. The current image is `capy-swap:0.18.0-280-b12977`.
-2. Run `./scripts/download-models.sh` to prepare all five models under `models/`. It needs the Hugging Face CLI, Python dependencies for Inkling vision, and a few hundred GB of disk; see [Model downloads](#model-downloads).
-3. Copy [`.env.example`](.env.example) to `.env` and adjust it for your installation, then run `./scripts/run.sh` in the foreground. By default, Docker publishes on `127.0.0.1:8000`. Set `BIND_ADDRESS` and `PORT` for a different listener, and `SERVER_BASE_URL` (without `/v1`) to the address that clients on your network can reach. Exported variables override `.env`. The local `.env` is excluded from Git and Docker builds. To protect the endpoint with a bearer token, set `SERVER_API_KEY`; see [API-key authentication](#api-key-authentication).
+2. Run `./scripts/download-models.sh` to prepare all five models under `models/`. On Ubuntu, install `python3-venv` if it is missing. The downloader sets up its Python dependencies automatically; see [Model downloads](#model-downloads).
+3. Run `./scripts/run.sh` in the foreground. By default, Docker publishes on `127.0.0.1:8000`. To override the defaults, copy [`.env.example`](.env.example) to `.env`. Set `BIND_ADDRESS` and `PORT` for a different listener, and `SERVER_BASE_URL` (without `/v1`) to the address that clients on your network can reach. Exported variables override `.env`. The local `.env` is excluded from Git and Docker builds. To protect the endpoint with a bearer token, set `SERVER_API_KEY`; see [API-key authentication](#api-key-authentication).
 
 ### Smoke test
 
@@ -158,12 +158,12 @@ Benchmarks use `SERVER_API_KEY` automatically. In OpenCode, use `/connect` → *
 
 ### Model downloads
 
-The download script needs Bash, Python 3.10+, the [Hugging Face CLI](https://huggingface.co/docs/huggingface_hub/guides/cli) (`hf` on `PATH`), and internet access to Hugging Face and GitHub. It reports a missing dependency without installing it. You do not need a local Capy-Flash checkout, Docker, or a GPU for this step.
+The download script needs Bash, Python 3.10+ with `venv` support (`python3-venv` on Ubuntu), and internet access. On demand, it creates and reuses a repo-local `.venv`, installing the Hugging Face CLI for downloads and NumPy and CPU PyTorch for the Inkling vision build. There is no activation step. The environment is excluded from Git and Docker builds. `--verify` uses the host Python standard library and runs offline without creating or using `.venv`. You do not need a local Capy-Flash checkout, Docker, or a GPU to prepare the models.
 
 ```sh
 ./scripts/download-models.sh                      # Prepare all five models
 ./scripts/download-models.sh Gemma-4-31B          # Prepare one by its API ID
-./scripts/download-models.sh --verify Gemma-4-31B # Check one model offline; no hf required
+./scripts/download-models.sh --verify Gemma-4-31B # Check one model offline
 ./scripts/download-models.sh --verify             # Check all installed files offline
 ```
 
@@ -171,18 +171,7 @@ The script pins the model revisions and verifies checksums. It builds the vision
 
 The Flash-Next build needs disk space for both its text input and its vision output at once, so it runs first. Verification reads the model data and can take several minutes.
 
-`./scripts/download-models.sh Inkling-2-Mini` builds the image-enabled Inkling artifact for the existing API model ID. Use a Python environment with NumPy and CPU-capable PyTorch available to `python3`, for example:
-
-```sh
-python3 -m venv ~/.venvs/capy-swap
-source ~/.venvs/capy-swap/bin/activate
-python -m pip install numpy huggingface-hub
-python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
-./scripts/download-models.sh Inkling-2-Mini
-./scripts/download-models.sh --verify Inkling-2-Mini
-```
-
-The builder reuses a verified `models/inkling2-mini/` text install if present and fetches about 637 MB for the vision tower. Allow 23 GB free for the build, plus space for any missing text download (about 20.3 GB). The new artifact occupies about 21 GB under `models/inkling2-mini-nvfp4-vision/`. Once the vision artifact passes verification, a normal install removes the original text artifact, including on reruns with vision already installed. An installed vision artifact can be verified and the old text artifact cleaned up without `hf` or PyTorch. `--verify` never removes files. Rebuild the Docker image and restart the server to use the vision artifact.
+`./scripts/download-models.sh Inkling-2-Mini` builds the image-enabled Inkling artifact for the existing API model ID. The builder reuses a verified `models/inkling2-mini/` text install if present and fetches about 637 MB for the vision tower. Allow 23 GB free for the build, plus space for any missing text download (about 20.3 GB). The new artifact occupies about 21 GB under `models/inkling2-mini-nvfp4-vision/`. Once the vision artifact passes verification, a normal install removes the original text artifact, including on reruns with vision already installed. An installed vision artifact can be verified and the old text artifact cleaned up without `hf` or PyTorch. `--verify` never removes files. Rebuild the Docker image and restart the server to use the vision artifact.
 
 `Gemma-4-31B` uses [Unsloth's Gemma 4 31B instruction-tuned QAT GGUF](https://huggingface.co/unsloth/gemma-4-31B-it-qat-GGUF), quantized as `UD-Q4_K_XL`, with an F16 vision projector and the recommended Q4_0 MTP drafter. The three files take about **18.8 GB** under `models/gemma-4-31b/`. Rerunning the download command for an existing Gemma installation verifies the model and projector and adds the drafter. The deployment uses up to three speculative draft tokens and configures a 147,456-token KV cache pool with `q8_0` keys and values for a single request.
 

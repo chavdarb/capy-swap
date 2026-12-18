@@ -20,6 +20,7 @@ from urllib.request import urlopen
 
 
 MODELS_DIR = Path(__file__).resolve().parents[1] / "models"
+VENV_DIR = MODELS_DIR.parent / ".venv"
 FLASH_ID = "Qwen3.8-Flash-Next"
 FLASH_DIR = "flash-next-64gb-vision"
 INKLING_ID = "Inkling-2-Mini"
@@ -214,7 +215,18 @@ def require_space(directory, needed):
         raise ValueError(f"{directory}: need {needed / GB:.1f} GB free, have {free / GB:.1f} GB")
 
 
-def download(hf, source, directory, extra_space=0):
+def venv_python():
+    python = VENV_DIR / "bin" / "python"
+    if not python.is_file() or subprocess.run(
+        [python, "-I", "-c", "import pip"], stderr=subprocess.DEVNULL,
+    ).returncode:
+        print(f"Preparing Python environment in {VENV_DIR}", flush=True)
+        if subprocess.run([sys.executable, "-m", "venv", str(VENV_DIR)]).returncode:
+            raise ValueError(f"could not set up {VENV_DIR}; on Ubuntu, install python3-venv and retry")
+    return python
+
+
+def download(source, directory, extra_space=0):
     directory.mkdir(exist_ok=True)
     cache = directory / ".cache" / "huggingface" / "download"
     missing = []
@@ -239,8 +251,10 @@ def download(hf, source, directory, extra_space=0):
 
     require_space(directory, remaining + extra_space)
     if missing:
-        if not hf:
-            raise ValueError("Hugging Face CLI (hf) was not found on PATH")
+        python = venv_python()
+        hf = python.with_name("hf")
+        if not os.access(hf, os.X_OK):
+            subprocess.run([python, "-I", "-m", "pip", "install", "huggingface-hub>=0.34"], check=True)
         filenames = [source.filename(spec) for spec in missing]
         subprocess.run(
             [hf, "download", source.repository, *filenames, "--revision", source.revision,
@@ -278,12 +292,12 @@ def fetch_builder(directory, commit, archive_sha256, packages):
     return directory / script
 
 
-def install_flash(hf, source, staging, destination):
+def install_flash(source, staging, destination):
     text = staging / source.directory
     work = staging / "flash-next-build"
     if work.exists():
         shutil.rmtree(work)
-    download(hf, source, text, extra_space=FLASH_BUILD_SPACE)
+    download(source, text, extra_space=FLASH_BUILD_SPACE)
     with TemporaryDirectory(dir=staging) as tools:
         builder = fetch_builder(Path(tools), CAPY_COMMIT, CAPY_ARCHIVE_SHA256, ("tools/artifact/",))
         output = work / destination.name
@@ -301,10 +315,7 @@ def install_flash(hf, source, staging, destination):
     shutil.rmtree(text)
 
 
-def install_inkling(hf, source, staging, destination):
-    if subprocess.run([sys.executable, "-c", "import numpy, torch"]).returncode:
-        raise ValueError("building Inkling vision requires NumPy and CPU-capable PyTorch in the Python environment")
-
+def install_inkling(source, staging, destination):
     installed = MODELS_DIR / source.directory
     spec, = source.files
     entry = installed / source.filename(spec)
@@ -313,8 +324,18 @@ def install_inkling(hf, source, staging, destination):
         require_space(staging, INKLING_BUILD_SPACE)
     else:
         text = staging / source.directory
-        download(hf, source, text, extra_space=INKLING_BUILD_SPACE)
+        download(source, text, extra_space=INKLING_BUILD_SPACE)
         entry = text / source.filename(spec)
+
+    python = venv_python()
+    if subprocess.run(
+        [python, "-I", "-c", "import numpy, torch"], stderr=subprocess.DEVNULL,
+    ).returncode:
+        subprocess.run(
+            [python, "-I", "-m", "pip", "install", "torch", "--index-url", "https://download.pytorch.org/whl/cpu"],
+            check=True,
+        )
+        subprocess.run([python, "-I", "-m", "pip", "install", "numpy"], check=True)
 
     with TemporaryDirectory(dir=staging, prefix="inkling-vision-") as work:
         work = Path(work)
@@ -324,7 +345,7 @@ def install_inkling(hf, source, staging, destination):
         )
         output = work / destination.name
         subprocess.run(
-            [sys.executable, str(builder), "--text", str(entry), "--out", str(output)],
+            [python, str(builder), "--text", str(entry), "--out", str(output)],
             check=True,
         )
         verify_inkling(output)
@@ -353,11 +374,11 @@ def remove_inkling_text(source):
     print(f"{entry}: removed unused Inkling text artifact", flush=True)
 
 
-def install_download(hf, source, staging, destination, upgrade_file=None):
+def install_download(source, staging, destination, upgrade_file=None):
     directory = staging / source.directory
     if upgrade_file is not None:
         source = source._replace(files=(upgrade_file,))
-    download(hf, source, directory)
+    download(source, directory)
     cache = directory / ".cache" / "huggingface"
     if cache.exists():
         shutil.rmtree(cache)
@@ -372,7 +393,7 @@ def install_download(hf, source, staging, destination, upgrade_file=None):
         path.unlink()
 
 
-def prepare(model, verify_only, hf=None, staging=None):
+def prepare(model, verify_only, staging=None):
     source = DOWNLOADS[model]
     destination = MODELS_DIR / {FLASH_ID: FLASH_DIR, INKLING_ID: INKLING_DIR}.get(model, source.directory)
     print(f"{model}: {destination}", flush=True)
@@ -392,17 +413,17 @@ def prepare(model, verify_only, hf=None, staging=None):
                     # Existing Gemma installs only need the newly added drafter.
                     if verify_only or model != GEMMA_ID or spec != GEMMA_DRAFTER or path.is_symlink():
                         raise
-                    install_download(hf, source, staging, destination, upgrade_file=spec)
+                    install_download(source, staging, destination, upgrade_file=spec)
         print(f"{model}: verified", flush=True)
         return
 
     if model == FLASH_ID:
-        install_flash(hf, source, staging, destination)
+        install_flash(source, staging, destination)
     elif model == INKLING_ID:
-        install_inkling(hf, source, staging, destination)
+        install_inkling(source, staging, destination)
         remove_inkling_text(source)
     else:
-        install_download(hf, source, staging, destination)
+        install_download(source, staging, destination)
     print(f"{model}: installed and verified", flush=True)
 
 
@@ -422,7 +443,6 @@ def main():
             for model in models:
                 prepare(model, verify_only=True)
         else:
-            hf = shutil.which("hf")
             staging = MODELS_DIR / ".download"
             staging.mkdir(parents=True, exist_ok=True)
             with (staging / "lock").open("a") as lock:
@@ -431,7 +451,7 @@ def main():
                 except BlockingIOError:
                     raise ValueError("another model download is running") from None
                 for model in models:
-                    prepare(model, verify_only=False, hf=hf, staging=staging)
+                    prepare(model, verify_only=False, staging=staging)
     except KeyboardInterrupt:
         parser.exit(130, "\ndownload-models: interrupted\n")
     except (OSError, ValueError, KeyError, TypeError, struct.error, subprocess.CalledProcessError) as error:
