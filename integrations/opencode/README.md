@@ -12,7 +12,7 @@ The plugin is standalone: it needs only the server URL and, for a protected endp
 
 The URL must end in `/v1`; `http://127.0.0.1:8000/v1` is the value for a server on the same machine. If you omit it, the installer prompts in a terminal. It reads no repository configuration, so no `.env` is involved. Use HTTPS for a protected endpoint. The installer is a shell script needing only OpenCode and `jq` (standard on Ubuntu 24.04); the plugin itself needs no runtime because OpenCode runs [`index.ts`](index.ts) directly. It edits the JSON config `opencode.json`, preserving unrelated settings; a commented `opencode.jsonc` cannot be edited safely, so the installer prints the entry to add by hand. Keep the checkout at the registered path. Rerunning the installer updates the URL while preserving existing settings and preset overrides.
 
-For a protected endpoint, pass the API key during installation by exporting `SERVER_API_KEY` first or piping the key with `--api-key-stdin`, or accept the interactive sign-in prompt. Because `--answer` exposes the key to the process list, prefer the interactive prompt over a shared machine. You can also sign in later with `/connect` → **capy-swap** → **API key**. Skip sign-in for an unprotected endpoint.
+For a protected endpoint, pass the API key during installation by exporting `SERVER_API_KEY` first or piping the key with `--api-key-stdin`, or accept the interactive sign-in prompt. Noninteractive sign-in passes the key as an argument to the OpenCode CLI; prefer the interactive prompt on a shared machine. You can also sign in later with `/connect` → **capy-swap** → **API key**. Skip sign-in for an unprotected endpoint.
 
 To configure manually, add this entry to `plugins` in your global config:
 

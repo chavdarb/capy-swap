@@ -199,7 +199,13 @@ fi
 echo "capy-swap configured in ${json_file}"
 
 if [[ -n "$api_key" ]]; then
-    if ! opencode auth login capy-swap --method key --answer "key=${api_key}"; then
+    # API-key entry is separate from the provider form handled by auth login --answer.
+    # Load the plugin in this location before calling the low-level API.
+    location="$(jq -nr --arg directory "$(pwd -P)" '$directory | @uri')"
+    credentials="$(jq -Rn '{key: input}' <<< "$api_key")"
+    if ! opencode models >/dev/null ||
+        ! opencode api post "/api/integration/capy-swap/connect/key?location%5Bdirectory%5D=$location" \
+            --data "$credentials" >/dev/null; then
         echo "Plugin configured. To retry sign-in, use /connect → capy-swap → API key." >&2
         exit 1
     fi

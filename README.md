@@ -85,6 +85,49 @@ The plugin keeps working after the terminal closes, and rerunning the installer 
 while preserving your settings. See the [OpenCode integration guide](integrations/opencode/README.md)
 for manual configuration, model presets, and tests.
 
+## Validate and tag a release
+
+Run releases locally on the GPU machine. You need the usual Docker and NVIDIA setup,
+`openssl`, internet access for the build and client dependencies, and both GPUs free.
+The smoke test loads only `Qwen3.8-27B` and `Gemma-4-31B`; prepare those models first if needed:
+
+```sh
+./scripts/download-models.sh Qwen3.8-27B
+./scripts/download-models.sh Gemma-4-31B
+```
+
+Run validation by itself from any checkout:
+
+```sh
+./scripts/validate-release.sh
+```
+
+This builds the pinned image and starts a temporary server and client on a private Docker
+network without publishing a host port. It checks `/health`, API-key enforcement, and
+discovery of all five configured models. It runs short requests against both backends
+directly and through the OpenCode plugin. The client runs the plugin's checks and tests,
+installs the latest stable OpenCode, then registers the read-only plugin checkout using
+the normal installer and a disposable key. A failure exits nonzero and prints server logs;
+the containers and network are removed when the script exits. This does not use your local
+`.env` or OpenCode config. Set `CAPY_SWAP_MODELS_DIR` if your models are outside `models/`.
+
+To tag a release, switch to `main` and commit any pending changes first:
+
+```sh
+./scripts/release.sh v0.1.0          # Validate and create a local annotated tag
+./scripts/release.sh v0.1.0 --push   # Or validate, tag, and push only that tag to origin
+```
+
+Choose an unused `vMAJOR.MINOR.PATCH` tag, independent of the Docker image tag. The script
+validates a snapshot of the exact commit and tags it only if validation passes and `main`
+is still clean and at that commit. An incompatible latest OpenCode release blocks tagging.
+There is no GitHub Actions runner, GitHub Release, or artifact publication. If the tag was
+created locally and you want to publish it later, or if the push failed, retry just the push:
+
+```sh
+git push --no-follow-tags origin refs/tags/v0.1.0
+```
+
 ## Model capacity and performance
 
 Reference speeds on two RTX 5060 Ti 16 GB cards. Rates are medians from three single-client passes per model.
